@@ -26,7 +26,12 @@ describe('shift forms survive scheduler reads', () => {
         workOrderAuthorizedWorkerIds: ['worker-1'],
       };
       const service = new ShiftsQueryService(
-        { find: jest.fn().mockResolvedValue([shift]), manager: { getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }) } } as never,
+        {
+          find: jest.fn().mockResolvedValue([shift]),
+          manager: {
+            getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }),
+          },
+        } as never,
         { createQueryBuilder: queryBuilder } as never,
         { createQueryBuilder: queryBuilder } as never,
       );

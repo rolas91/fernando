@@ -175,26 +175,27 @@ export async function loadShiftStatusIndex(
         )
         .groupBy('all_shift.workOrderId')
     : undefined;
-  const [rows, templates, roles, workers, submitted, latest] = await Promise.all([
-    scoped(shiftsQuery).getRawMany<IndexRow>(),
-    templatesQuery.getRawMany<{
-      id: string;
-      name: string | null;
-      category: string | null;
-      isRequired: boolean | null;
-    }>(),
-    scoped(roleQuery).getRawMany<RoleRow>(),
-    scoped(workerQuery).getRawMany<WorkerRow>(),
-    scoped(submittedQuery).getRawMany<{
-      workOrderId: string;
-      shiftId: string;
-      templateId: string;
-      status: string;
-    }>(),
-    latestQuery
-      ? latestQuery.getRawMany<{ workOrderId: string; latestShift: string }>()
-      : Promise.resolve([]),
-  ]);
+  const [rows, templates, roles, workers, submitted, latest] =
+    await Promise.all([
+      scoped(shiftsQuery).getRawMany<IndexRow>(),
+      templatesQuery.getRawMany<{
+        id: string;
+        name: string | null;
+        category: string | null;
+        isRequired: boolean | null;
+      }>(),
+      scoped(roleQuery).getRawMany<RoleRow>(),
+      scoped(workerQuery).getRawMany<WorkerRow>(),
+      scoped(submittedQuery).getRawMany<{
+        workOrderId: string;
+        shiftId: string;
+        templateId: string;
+        status: string;
+      }>(),
+      latestQuery
+        ? latestQuery.getRawMany<{ workOrderId: string; latestShift: string }>()
+        : Promise.resolve([]),
+    ]);
   const latestByOrder = new Map(
     latest.map((row) => [row.workOrderId, row.latestShift]),
   );

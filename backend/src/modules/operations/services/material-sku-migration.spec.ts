@@ -5,6 +5,8 @@ describe('material SKU migration', () => {
     const queryRunner = { query: jest.fn().mockResolvedValue(undefined) };
     await new AddMaterialSku20261027001000().up(queryRunner as never);
     expect(queryRunner.query).toHaveBeenCalledTimes(1);
-    expect(queryRunner.query).toHaveBeenCalledWith(`ALTER TABLE "materials" ADD COLUMN "sku" varchar(120) NOT NULL DEFAULT ''`);
+    expect(queryRunner.query).toHaveBeenCalledWith(
+      `ALTER TABLE "materials" ADD COLUMN "sku" varchar(120) NOT NULL DEFAULT ''`,
+    );
   });
 });

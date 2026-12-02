@@ -7,6 +7,10 @@ import { normalizeFormFields } from '../modules/operations/utils/form-contract.u
 
 const WORK_ORDER_TEMPLATE_ID = 'work_order_daily_completion';
 
+function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === 'object' && input !== null && !Array.isArray(input);
+}
+
 const CLIENT_CONFIRMATION_FIELDS: Record<string, unknown>[] = [
   {
     id: 'client_email',
@@ -47,6 +51,44 @@ const CLIENT_CONFIRMATION_FIELDS: Record<string, unknown>[] = [
   },
 ];
 
+export function mergeClientConfirmationFields(currentFields: unknown) {
+  const fields = Array.isArray(currentFields) ? currentFields : [];
+  const clientConfirmationIds = new Set(
+    CLIENT_CONFIRMATION_FIELDS.map((field) => String(field.id)),
+  );
+
+  // These two fields are owned by this seed: they are inserted when missing
+  // and refreshed when present, so a stale definition (for example a data
+  // binding on the checkbox) cannot survive a re-run.
+  const mergedFields: Record<string, unknown>[] = [];
+  const seenIds = new Set<string>();
+  for (const rawField of fields) {
+    const field = isRecord(rawField) ? rawField : {};
+    const id = typeof field.id === 'string' ? field.id.trim() : '';
+    if (id && clientConfirmationIds.has(id)) {
+      const replacement = CLIENT_CONFIRMATION_FIELDS.find(
+        (candidate) => String(candidate.id) === id,
+      );
+      if (replacement) {
+        mergedFields.push(replacement);
+        seenIds.add(id);
+        continue;
+      }
+    }
+    mergedFields.push(field);
+  }
+
+  const added: string[] = [];
+  for (const field of CLIENT_CONFIRMATION_FIELDS) {
+    const id = String(field.id);
+    if (seenIds.has(id)) continue;
+    mergedFields.push(field);
+    added.push(id);
+  }
+
+  return { fields: normalizeFormFields(mergedFields), added };
+}
+
 async function seedWorkOrderClientConfirmation() {
   ensureRuntimeEnv();
   const app = await NestFactory.createApplicationContext(AppModule, {
@@ -67,27 +109,14 @@ async function seedWorkOrderClientConfirmation() {
       return;
     }
 
-    const currentFields = Array.isArray(existing.fields) ? existing.fields : [];
-    const newFieldIds = new Set(CLIENT_CONFIRMATION_FIELDS.map((f) => f.id));
-    const hasAny = currentFields.some((field: Record<string, unknown>) =>
-      newFieldIds.has(field.id),
-    );
-
-    if (hasAny) {
-      console.log(
-        'Work Order template already has client confirmation fields. Skipping.',
-      );
-      return;
-    }
-
-    const updatedFields = normalizeFormFields([
-      ...currentFields,
-      ...CLIENT_CONFIRMATION_FIELDS,
-    ]);
-
-    existing.fields = updatedFields;
+    const { fields, added } = mergeClientConfirmationFields(existing.fields);
+    existing.fields = fields;
     await repo.save(existing);
-    console.log('Work Order client confirmation fields added successfully.');
+    console.log(
+      added.length > 0
+        ? `Work Order client confirmation fields added: ${added.join(', ')}.`
+        : 'Work Order client confirmation fields refreshed.',
+    );
   } finally {
     await app.close();
   }

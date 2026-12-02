@@ -23,6 +23,11 @@ import { UpdateWorkerDto } from '../dto/update-worker.dto';
 import { SpacesStorageService } from './spaces-storage.service';
 import type { UserAccessContext } from '../../access/ports/access.port';
 import { findWorkerForActor } from '../utils/worker-actor-lookup.util';
+import {
+  readFcmTokenState,
+  registerFcmToken,
+  removeFcmDevice,
+} from '../utils/fcm-token-registry.util';
 
 type LinkedAppRole = 'admin' | 'manager' | 'scheduler' | 'viewer';
 
@@ -62,13 +67,21 @@ export class WorkersService {
     if (!ids.length) return [];
     const workers: Worker[] = [];
     for (let offset = 0; offset < ids.length; offset += 500) {
-      workers.push(...await this.workersRepo.find({
-        where: { id: In(ids.slice(offset, offset + 500)) },
-        relations: { workerCertifications: { certification: true }, skills: true, workerRoles: true },
-      }));
+      workers.push(
+        ...(await this.workersRepo.find({
+          where: { id: In(ids.slice(offset, offset + 500)) },
+          relations: {
+            workerCertifications: { certification: true },
+            skills: true,
+            workerRoles: true,
+          },
+        })),
+      );
     }
-    const byId = new Map(workers.map((worker) => [worker.id, this.serializeWorker(worker)]));
-    return ids.flatMap((id) => byId.has(id) ? [byId.get(id)!] : []);
+    const byId = new Map(
+      workers.map((worker) => [worker.id, this.serializeWorker(worker)]),
+    );
+    return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
   }
 
   async findOne(id: string) {
@@ -486,6 +499,7 @@ export class WorkersService {
   async registerFcmTokenForActor(
     rawToken: string,
     actor: UserAccessContext | undefined,
+    deviceId?: string,
   ) {
     const token = rawToken.trim();
     if (!token) throw new ForbiddenException('FCM token is required.');
@@ -500,11 +514,9 @@ export class WorkersService {
       );
     }
 
-    const existing = worker.fcmTokens || [];
-    worker.fcmTokens = [
-      token,
-      ...existing.filter((item) => item !== token),
-    ].slice(0, 5);
+    const state = registerFcmToken(readFcmTokenState(worker), token, deviceId);
+    worker.fcmTokens = state.tokens;
+    worker.fcmDevices = state.devices;
     await this.workersRepo.save(worker);
     this.realtime.emitTableUpdated('workers');
     return {
@@ -514,7 +526,11 @@ export class WorkersService {
     };
   }
 
-  async unregisterFcmTokenForActor(rawToken: string, actor?: UserAccessContext) {
+  async unregisterFcmTokenForActor(
+    rawToken: string,
+    actor?: UserAccessContext,
+    deviceId?: string,
+  ) {
     const token = rawToken.trim();
     if (!token) throw new ForbiddenException('FCM token is required.');
     if (!actor?.email) {
@@ -529,7 +545,9 @@ export class WorkersService {
     }
 
     const previous = worker.fcmTokens || [];
-    worker.fcmTokens = previous.filter((item) => item !== token);
+    const state = removeFcmDevice(readFcmTokenState(worker), deviceId, token);
+    worker.fcmTokens = state.tokens;
+    worker.fcmDevices = state.devices;
     await this.workersRepo.save(worker);
     this.realtime.emitTableUpdated('workers');
     return {

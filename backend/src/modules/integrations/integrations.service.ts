@@ -15,6 +15,10 @@ import { Worker } from '../../entities/worker.entity';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ShiftsQueryService } from '../operations/services/shifts-query.service';
 import { WorkOrderShiftsWriteService } from '../operations/services/work-order-shifts-write.service';
+import {
+  readFcmTokenState,
+  removeFcmToken,
+} from '../operations/utils/fcm-token-registry.util';
 
 type GeocodeInput = {
   id: string;
@@ -370,21 +374,30 @@ export class IntegrationsService {
     const expo = new Expo();
     const chunks = expo.chunkPushNotifications(messages);
     const sendResults: { ok: boolean; name?: string; error?: string }[] = [];
+    const unregisteredTokens: string[] = [];
 
     for (const chunk of chunks) {
       try {
         const ticketChunk = await expo.sendPushNotificationsAsync(chunk);
-        for (const ticket of ticketChunk) {
+        ticketChunk.forEach((ticket, index) => {
           if (ticket.status === 'error') {
+            if (
+              ticket.details?.error === 'DeviceNotRegistered' &&
+              typeof chunk[index]?.to === 'string'
+            ) {
+              unregisteredTokens.push(chunk[index].to);
+            }
             sendResults.push({ ok: false, error: ticket.message });
           } else {
             sendResults.push({ ok: true, name: ticket.id });
           }
-        }
+        });
       } catch (err) {
         sendResults.push({ ok: false, error: String(err) });
       }
     }
+
+    await this.pruneUnregisteredPushTokens(params.workerId, unregisteredTokens);
 
     const sent = sendResults.filter((item) => item.ok);
     if (sent.length === 0) {
@@ -1208,7 +1221,8 @@ export class IntegrationsService {
   private async sendFirebaseCloudMessage(
     body: NotificationBody & { confirmationUrl?: string },
   ): Promise<NotificationResult> {
-    const tokens = await this.resolveFcmTokens(body);
+    const resolved = await this.resolveFcmTokens(body);
+    const tokens = resolved?.tokens ?? [];
     if (tokens.length === 0) {
       return {
         success: true,
@@ -1257,20 +1271,32 @@ export class IntegrationsService {
     const expo = new Expo();
     const chunks = expo.chunkPushNotifications(messages);
     const sendResults: { ok: boolean; name?: string; error?: string }[] = [];
+    const unregisteredTokens: string[] = [];
 
     for (const chunk of chunks) {
       try {
         const ticketChunk = await expo.sendPushNotificationsAsync(chunk);
-        for (const ticket of ticketChunk) {
+        ticketChunk.forEach((ticket, index) => {
           if (ticket.status === 'error') {
+            if (
+              ticket.details?.error === 'DeviceNotRegistered' &&
+              typeof chunk[index]?.to === 'string'
+            ) {
+              unregisteredTokens.push(chunk[index].to);
+            }
             sendResults.push({ ok: false, error: ticket.message });
           } else {
             sendResults.push({ ok: true, name: ticket.id });
           }
-        }
+        });
       } catch (err) {
         sendResults.push({ ok: false, error: String(err) });
       }
+    }
+
+    const pushWorkerId = resolved?.workerId ?? '';
+    if (pushWorkerId) {
+      await this.pruneUnregisteredPushTokens(pushWorkerId, unregisteredTokens);
     }
 
     const sent = sendResults.filter((item) => item.ok);
@@ -1305,10 +1331,45 @@ export class IntegrationsService {
       : body.email
         ? { email: body.email.trim().toLowerCase() }
         : null;
-    if (!where) return [];
+    if (!where) return null;
 
     const worker = await this.workersRepo.findOne({ where });
-    return (worker?.fcmTokens || []).filter((token) => token.trim());
+    if (!worker) return null;
+    return {
+      workerId: worker.id,
+      tokens: (worker.fcmTokens || []).filter((token) => token.trim()),
+    };
+  }
+
+  /**
+   * Removes the push tokens that Expo reports as unregistered so a device that
+   * was uninstalled or reinstalled stops receiving notifications forever.
+   */
+  private async pruneUnregisteredPushTokens(
+    workerId: string,
+    invalidTokens: string[],
+  ) {
+    const tokens = Array.from(
+      new Set(invalidTokens.map((token) => token.trim()).filter(Boolean)),
+    );
+    if (!workerId || tokens.length === 0) return;
+
+    const worker = await this.workersRepo.findOne({ where: { id: workerId } });
+    if (!worker) return;
+
+    const state = readFcmTokenState(worker);
+    let next = state;
+    for (const token of tokens) {
+      next = removeFcmToken(next, token);
+    }
+    if (next.tokens.length === state.tokens.length) return;
+
+    worker.fcmTokens = next.tokens;
+    worker.fcmDevices = next.devices;
+    await this.workersRepo.save(worker);
+    this.logger.log(
+      `Pruned ${tokens.length} unregistered push token(s) for worker ${workerId}.`,
+    );
   }
 
   private generateConfirmationToken() {

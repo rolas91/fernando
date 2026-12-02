@@ -108,20 +108,18 @@ describe('scoped project views', () => {
     jest.spyOn(orders, 'createQueryBuilder').mockReturnValue(assignmentQuery);
     jest.spyOn(assignmentQuery, 'clone').mockReturnValue(assignmentQuery);
     jest.spyOn(assignmentQuery, 'getCount').mockResolvedValue(153);
-    jest
-      .spyOn(assignmentQuery, 'getRawMany')
-      .mockResolvedValue([
-        {
-          id: 'wo26',
-          title: 'Assignment',
-          orderNumber: '26',
-          startDate: '2026-11-05',
-          endDate: '2026-11-06',
-          shiftCount: '30',
-          assigned: '75',
-          required: '90',
-        },
-      ]);
+    jest.spyOn(assignmentQuery, 'getRawMany').mockResolvedValue([
+      {
+        id: 'wo26',
+        title: 'Assignment',
+        orderNumber: '26',
+        startDate: '2026-11-05',
+        endDate: '2026-11-06',
+        shiftCount: '30',
+        assigned: '75',
+        required: '90',
+      },
+    ]);
     jest.spyOn(workers, 'createQueryBuilder').mockReturnValue(workerQuery);
     jest.spyOn(workerQuery, 'clone').mockReturnValue(workerQuery);
     jest.spyOn(workerQuery, 'getCount').mockResolvedValue(204);

@@ -207,6 +207,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const tokenRefreshUnsub = useRef<(() => void) | null>(null);
+  // Kept in a ref so the session-expired listener (registered once) can still
+  // unregister the push token of the session that just expired.
+  const tokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
   const registerPushToken = useCallback((authToken: string) => {
     registerDeviceForPush(authToken).catch((error) => {
@@ -222,11 +229,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(
     () =>
       subscribeToSessionExpired(() => {
+        const expiredToken = tokenRef.current;
+        tokenRefreshUnsub.current?.();
+        tokenRefreshUnsub.current = null;
+        // An expired session is a sign-out too: the push token has to go back
+        // to the server, otherwise the device keeps receiving notifications.
+        if (expiredToken) {
+          void unregisterDeviceForPush(expiredToken).catch((error) => {
+            console.warn(
+              '[Push] push token was not unregistered after the session expired.',
+              error,
+            );
+          });
+        }
         void Promise.all([
           safeRemoveItem(AUTH_TOKEN_KEY),
           safeRemoveItem(AUTH_USER_KEY),
         ]);
-        tokenRefreshUnsub.current?.();
         setToken(null);
         setUser(null);
         setAuthNotice(AUTH_MESSAGES.sessionExpired);
@@ -282,12 +301,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    if (token) {
-      tokenRefreshUnsub.current?.();
-      tokenRefreshUnsub.current = null;
-      await unregisterDeviceForPush(token).catch(() => {
-        // Ignore unregister errors so logout always completes.
-      });
+    const currentToken = token;
+    tokenRefreshUnsub.current?.();
+    tokenRefreshUnsub.current = null;
+    if (currentToken) {
+      try {
+        await unregisterDeviceForPush(currentToken);
+      } catch (error) {
+        // The sign-out always completes, but the reason has to stay visible:
+        // a token that was not unregistered keeps sending notifications.
+        console.warn(
+          '[Push] push token was not unregistered during sign-out.',
+          error,
+        );
+      }
     }
     await Promise.all([
       safeRemoveItem(AUTH_TOKEN_KEY),

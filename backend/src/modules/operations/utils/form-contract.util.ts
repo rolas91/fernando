@@ -58,6 +58,9 @@ type FieldUi = {
   containerClassName?: string;
   labelClassName?: string;
   inputClassName?: string;
+  accentColor?: string;
+  backgroundColor?: string;
+  icon?: string;
 };
 
 export type DynamicFormField = {
@@ -119,6 +122,8 @@ function asStringArray(value: unknown): string[] | undefined {
     .filter((x) => x.length > 0);
   return values.length > 0 ? Array.from(new Set(values)) : undefined;
 }
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 function normalizeRules(
   type: FieldType,
@@ -216,6 +221,9 @@ function normalizeUi(type: FieldType, input: unknown): FieldUi | undefined {
   const containerClassName = asString(input.containerClassName).trim();
   const labelClassName = asString(input.labelClassName).trim();
   const inputClassName = asString(input.inputClassName).trim();
+  const accentColor = asString(input.accentColor).trim();
+  const backgroundColor = asString(input.backgroundColor).trim();
+  const icon = asString(input.icon).trim();
 
   if (keyboardType) ui.keyboardType = keyboardType;
   if (inputMode) ui.inputMode = inputMode;
@@ -228,7 +236,12 @@ function normalizeUi(type: FieldType, input: unknown): FieldUi | undefined {
     typeof input.defaultValue === 'number' ||
     typeof input.defaultValue === 'boolean'
   ) {
-    ui.defaultValue = input.defaultValue;
+    ui.defaultValue =
+      type === 'checkbox'
+        ? input.defaultValue === true ||
+          (typeof input.defaultValue === 'string' &&
+            input.defaultValue.trim().toLowerCase() === 'true')
+        : input.defaultValue;
   }
   if (typeof input.lunchTakenDefault === 'boolean') {
     ui.lunchTakenDefault = input.lunchTakenDefault;
@@ -239,6 +252,9 @@ function normalizeUi(type: FieldType, input: unknown): FieldUi | undefined {
   if (containerClassName) ui.containerClassName = containerClassName;
   if (labelClassName) ui.labelClassName = labelClassName;
   if (inputClassName) ui.inputClassName = inputClassName;
+  if (HEX_COLOR_RE.test(accentColor)) ui.accentColor = accentColor;
+  if (HEX_COLOR_RE.test(backgroundColor)) ui.backgroundColor = backgroundColor;
+  if (icon) ui.icon = icon;
 
   if (Object.keys(ui).length === 0 && type === 'number') {
     ui.keyboardType = 'numeric';
@@ -288,7 +304,11 @@ export function normalizeFormFields(rawFields: unknown): DynamicFormField[] {
       rules: normalizeRules(type, raw.rules),
       ui: normalizeUi(type, raw.ui),
       version: FORM_CONTRACT_VERSION,
-      dataBinding: normalizeDataBinding(raw.dataBinding),
+      // A checkbox holds a boolean, so it can never consume a bound path
+      // (every binding path resolves to text). Leaving the binding attached
+      // would prefill the checkbox with a string and break its default.
+      dataBinding:
+        type === 'checkbox' ? undefined : normalizeDataBinding(raw.dataBinding),
     };
   });
 }

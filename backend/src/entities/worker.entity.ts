@@ -122,6 +122,14 @@ export class Worker {
   @Column({ name: 'fcm_tokens', type: 'text', array: true, default: '{}' })
   fcmTokens: string[];
 
+  /**
+   * Index of which push tokens belong to which device install, keyed by the
+   * device id sent by the mobile app. It lets a sign-out remove every token
+   * that the device registered instead of only the current one.
+   */
+  @Column({ name: 'fcm_devices', type: 'jsonb', default: () => "'{}'::jsonb" })
+  fcmDevices: Record<string, string[]>;
+
   @Column({ name: 'hire_date', type: 'date', nullable: true })
   hireDate: string | null;
 

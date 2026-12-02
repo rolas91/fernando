@@ -6,7 +6,7 @@ import { WorkOrdersService } from './work-orders.service';
 
 describe('material history in mobile assignments', () => {
   it('resolves a previously recorded material by its original ID after archiving and editing SKU', async () => {
-    const service = Object.create(WorkOrdersService.prototype) as any;
+    const service = Object.create(WorkOrdersService.prototype);
     const archived = {
       id: 'stable-material-id',
       name: 'Original cone',

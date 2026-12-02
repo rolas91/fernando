@@ -1,4 +1,7 @@
-import { normalizeWorkOrderListRange, type WorkOrderListRange } from '../utils/work-order-list-range.util';
+import {
+  normalizeWorkOrderListRange,
+  type WorkOrderListRange,
+} from '../utils/work-order-list-range.util';
 import {
   Injectable,
   Logger,
@@ -417,15 +420,16 @@ export class WorkOrdersService {
       (workOrder) => !projectId || workOrder.projectId === projectId,
     );
     const workOrderIds = workOrders.map((workOrder) => workOrder.id);
-    const [submissions, templates]: [FormSubmission[], FormTemplate[]] = await Promise.all([
-      workOrderIds.length > 0
-        ? this.formSubmissionsRepo.find({
-            where: { workOrderId: In(workOrderIds), status: 'submitted' },
-            order: { submittedAt: 'DESC', updatedAt: 'DESC' },
-          })
-        : [],
-      this.formTemplatesRepo.find(),
-    ]);
+    const [submissions, templates]: [FormSubmission[], FormTemplate[]] =
+      await Promise.all([
+        workOrderIds.length > 0
+          ? this.formSubmissionsRepo.find({
+              where: { workOrderId: In(workOrderIds), status: 'submitted' },
+              order: { submittedAt: 'DESC', updatedAt: 'DESC' },
+            })
+          : [],
+        this.formTemplatesRepo.find(),
+      ]);
 
     const completedShiftKeys = new Set(
       submissions
@@ -529,10 +533,14 @@ export class WorkOrdersService {
     const exportProject = projectId
       ? await this.projectsRepo.findOne({ where: { id: projectId } })
       : null;
-    const projectLabel = [exportProject?.number, exportProject?.name]
-      .filter(Boolean).join(' - ').normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9 _-]/g, '-').slice(0, 120) || 'Selected project';
+    const projectLabel =
+      [exportProject?.number, exportProject?.name]
+        .filter(Boolean)
+        .join(' - ')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9 _-]/g, '-')
+        .slice(0, 120) || 'Selected project';
     return {
       pdf: Buffer.from(await merged.save()),
       count: selected.length,
@@ -555,8 +563,7 @@ export class WorkOrdersService {
       where: { id: order.projectId },
     });
 
-    const email =
-      typeof expectedEmail === 'string' ? expectedEmail.trim() : '';
+    const email = typeof expectedEmail === 'string' ? expectedEmail.trim() : '';
     if (!email || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
       throw new BadRequestException('A valid recipient email is required.');
     }
@@ -626,7 +633,10 @@ export class WorkOrdersService {
     const shiftDate = shift?.date || workOrder?.startDate || 'N/A';
     const shiftName = shift?.shiftName || 'N/A';
     const jobLocation =
-      shift?.address || workOrder?.assignmentAddress || project?.location || 'N/A';
+      shift?.address ||
+      workOrder?.assignmentAddress ||
+      project?.location ||
+      'N/A';
     const shiftHours =
       shift?.startTime && shift?.endTime
         ? `${shift.startTime} – ${shift.endTime}`
@@ -1262,7 +1272,8 @@ This is an automated notification from DR Traffic Control.`;
       if (!timesheetTemplateIds.has(submission.templateId)) continue;
       const templateKey = `${submission.workOrderId}:${submission.shiftId}:${submission.templateId}`;
       const completedWorkers =
-        completedTimesheetWorkersByTemplate.get(templateKey) ?? new Set<string>();
+        completedTimesheetWorkersByTemplate.get(templateKey) ??
+        new Set<string>();
       for (const row of this.findTimesheetRows(submission.data ?? {})) {
         const workerId =
           typeof row.workerId === 'string' ? row.workerId.trim() : '';
@@ -1661,7 +1672,10 @@ This is an automated notification from DR Traffic Control.`;
         ? this.equipmentRepo.find({ where: { id: In([...equipmentIds]) } })
         : Promise.resolve([]),
       materialIds.size > 0
-        ? this.materialsRepo.find({ where: { id: In([...materialIds]) }, withDeleted: true })
+        ? this.materialsRepo.find({
+            where: { id: In([...materialIds]) },
+            withDeleted: true,
+          })
         : Promise.resolve([]),
     ]);
     const pdfSubmissionsByWorkOrderId = new Map<string, FormSubmission[]>();
@@ -2070,7 +2084,12 @@ This is an automated notification from DR Traffic Control.`;
     const submittedAt = submission.submittedAt
       ? new Date(submission.submittedAt).toISOString().slice(0, 10)
       : '';
-    return [submission.workOrderNumber ? `Work Order ${submission.workOrderNumber}` : `Form ${index + 1}`, submittedAt]
+    return [
+      submission.workOrderNumber
+        ? `Work Order ${submission.workOrderNumber}`
+        : `Form ${index + 1}`,
+      submittedAt,
+    ]
       .filter(Boolean)
       .join(' - ');
   }
@@ -2214,7 +2233,11 @@ This is an automated notification from DR Traffic Control.`;
     const changed = new Set(changedShiftIds);
     const lockedById = new Map(
       previousShifts
-        .filter((shift) => shift.pmApprovedAt || completedShiftKeys.has(`${workOrderId}:${shift.id}`))
+        .filter(
+          (shift) =>
+            shift.pmApprovedAt ||
+            completedShiftKeys.has(`${workOrderId}:${shift.id}`),
+        )
         .map((shift) => [String(shift.id), shift]),
     );
     // Preserve locked siblings from the server; missing shifts still hit the deletion guard.

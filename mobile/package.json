@@ -11,6 +11,8 @@
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",
     "build:android": "npx eas-cli@27.5.0 build --platform android --profile production",
+    "submit:android": "npx eas-cli@latest submit --platform android --profile production --latest",
+    "release:android": "npm run build:android -- --auto-submit",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
@@ -19,7 +21,8 @@
     "typecheck": "tsc --noEmit",
     "test:ci": "node --test --test-concurrency=1 scripts/*.test.cjs",
     "build:web": "expo export --platform web",
-    "build:ios": "npx eas-cli@27.5.0 build --platform ios --profile production"
+    "build:ios": "npx eas-cli@27.5.0 build --platform ios --profile production",
+    "submit:ios": "npx eas-cli@latest submit --platform ios --profile production --latest"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

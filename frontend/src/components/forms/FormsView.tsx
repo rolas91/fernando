@@ -114,6 +114,7 @@ function normalizeRenderableFields(
     const dataBinding =
       type !== 'resource_usage' &&
       type !== 'work_order_types' &&
+      type !== 'checkbox' &&
       isRecord(field.dataBinding) &&
       typeof field.dataBinding.path === 'string'
         ? {
@@ -1719,6 +1720,7 @@ const FormBuilderModal: React.FC<{
       if (
         cleaned.type === 'resource_usage' ||
         cleaned.type === 'work_order_types' ||
+        cleaned.type === 'checkbox' ||
         !cleaned.dataBinding?.path
       )
         delete cleaned.dataBinding;
@@ -2070,6 +2072,35 @@ const FormBuilderModal: React.FC<{
                         placeholder="Options (comma separated)"
                       />
                     )}
+                    {field.type === 'checkbox' && (
+                      <div className="rounded-md border border-slate-200 bg-white px-3 py-2">
+                        <label className="block text-xs font-medium text-gray-700 mb-1">
+                          Default value
+                        </label>
+                        <select
+                          value={
+                            field.ui?.defaultValue === true ? 'true' : 'false'
+                          }
+                          onChange={(e) =>
+                            updateField(field.id, {
+                              ui: {
+                                ...(field.ui || {}),
+                                defaultValue: e.target.value === 'true',
+                              },
+                            })
+                          }
+                          className="w-full border border-gray-300 rounded px-2 py-1 text-xs bg-white"
+                        >
+                          <option value="false">Unchecked</option>
+                          <option value="true">Checked</option>
+                        </select>
+                        <p className="mt-1 text-[11px] text-gray-500">
+                          Checkboxes start unchecked unless a default is chosen
+                          here. They can never be prefilled from a data
+                          binding.
+                        </p>
+                      </div>
+                    )}
                     {(field.type === 'text' || field.type === 'textarea') && (
                       <div className="responsive-grid grid grid-cols-2 gap-2">
                         <input
@@ -2296,6 +2327,7 @@ const FormBuilderModal: React.FC<{
                       </label>
                     ) : null}
                     {field.type !== 'resource_usage' &&
+                    field.type !== 'checkbox' &&
                     bindingCatalog.length > 0 &&
                     bindingsStatus !== 'loading' ? (
                       <div className="rounded-md border border-blue-100 bg-white px-2 py-2 space-y-1.5">

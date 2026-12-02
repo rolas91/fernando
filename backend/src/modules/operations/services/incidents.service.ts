@@ -20,7 +20,9 @@ export class IncidentsService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  async prepareForRead() { await this.reconcileIncidentSubmissions(); }
+  async prepareForRead() {
+    await this.reconcileIncidentSubmissions();
+  }
 
   async findAll() {
     await this.reconcileIncidentSubmissions();

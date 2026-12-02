@@ -13,7 +13,11 @@ import {
 const STATUS_VALUES = ['active', 'inactive', 'archived'];
 
 type SimpleCatalog =
-  'skill' | 'workerRole' | 'projectType' | 'workOrderType' | 'certification';
+  | 'skill'
+  | 'workerRole'
+  | 'projectType'
+  | 'workOrderType'
+  | 'certification';
 
 type FieldSpec = {
   key: string;

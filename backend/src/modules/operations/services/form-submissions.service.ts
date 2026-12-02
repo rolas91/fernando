@@ -3176,21 +3176,56 @@ export class FormSubmissionsService {
     }));
   }
 
-  async findForShiftRead(workOrderId:string,shiftId:string,actor?:UserAccessContext) {
-    const rows=await this.repo.createQueryBuilder('submission').where('submission.workOrderId = :workOrderId',{workOrderId}).andWhere("(submission.shiftId = :shiftId OR COALESCE(submission.shiftId, '') = '')",{shiftId}).orderBy('submission.submittedAt','DESC').getMany();
-    return this.filterSubmissionsForActor(rows,actor);
+  async findForShiftRead(
+    workOrderId: string,
+    shiftId: string,
+    actor?: UserAccessContext,
+  ) {
+    const rows = await this.repo
+      .createQueryBuilder('submission')
+      .where('submission.workOrderId = :workOrderId', { workOrderId })
+      .andWhere(
+        "(submission.shiftId = :shiftId OR COALESCE(submission.shiftId, '') = '')",
+        { shiftId },
+      )
+      .orderBy('submission.submittedAt', 'DESC')
+      .getMany();
+    return this.filterSubmissionsForActor(rows, actor);
   }
 
   async summaryForRange(from: string, to: string, actor?: UserAccessContext) {
-    const end = new Date(to + 'T00:00:00Z'); end.setUTCDate(end.getUTCDate() + 1);
-    const query = this.repo.createQueryBuilder('submission').where('submission.submittedAt >= :start AND submission.submittedAt < :end', { start: new Date(from + 'T00:00:00Z'), end });
+    const end = new Date(to + 'T00:00:00Z');
+    end.setUTCDate(end.getUTCDate() + 1);
+    const query = this.repo
+      .createQueryBuilder('submission')
+      .where(
+        'submission.submittedAt >= :start AND submission.submittedAt < :end',
+        { start: new Date(from + 'T00:00:00Z'), end },
+      );
     if (this.usesOwnTimesheetVisibility(actor)) {
-      const visible = await this.filterSubmissionsForActor(await query.select(['submission.id', 'submission.templateId', 'submission.workerId', 'submission.data']).getMany(), actor);
-      const counts = new Map<string, number>(); visible.forEach(row => counts.set(row.templateId, (counts.get(row.templateId) || 0) + 1));
+      const visible = await this.filterSubmissionsForActor(
+        await query
+          .select([
+            'submission.id',
+            'submission.templateId',
+            'submission.workerId',
+            'submission.data',
+          ])
+          .getMany(),
+        actor,
+      );
+      const counts = new Map<string, number>();
+      visible.forEach((row) =>
+        counts.set(row.templateId, (counts.get(row.templateId) || 0) + 1),
+      );
       return [...counts].map(([templateId, count]) => ({ templateId, count }));
     }
-    const counts = await query.select('submission.templateId', 'templateId').addSelect('COUNT(*)', 'count').groupBy('submission.templateId').getRawMany<{ templateId: string; count: string }>();
-    return counts.map(row => ({ ...row, count: Number(row.count) }));
+    const counts = await query
+      .select('submission.templateId', 'templateId')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('submission.templateId')
+      .getRawMany<{ templateId: string; count: string }>();
+    return counts.map((row) => ({ ...row, count: Number(row.count) }));
   }
 
   async findPaged(
@@ -3783,9 +3818,11 @@ export class FormSubmissionsService {
       if (!currentShift || currentShift.cancelled || currentShift.pmApprovedAt)
         return;
 
-      const timesheetTemplates = await manager.getRepository(FormTemplate).find({
-        where: { id: In(currentShift.formTemplateIds) },
-      });
+      const timesheetTemplates = await manager
+        .getRepository(FormTemplate)
+        .find({
+          where: { id: In(currentShift.formTemplateIds) },
+        });
       for (const timesheetTemplate of timesheetTemplates) {
         if (!isTimesheetTemplate(timesheetTemplate)) continue;
         const fields = normalizeFormFields(timesheetTemplate.fields);
@@ -4249,9 +4286,8 @@ export class FormSubmissionsService {
         );
         return;
       }
-      const { IntegrationsService } = await import(
-        '../../integrations/integrations.service.js'
-      );
+      const { IntegrationsService } =
+        await import('../../integrations/integrations.service.js');
       const integrations = this.moduleRef.get(IntegrationsService, {
         strict: false,
       });
@@ -4290,12 +4326,14 @@ export class FormSubmissionsService {
     shift: WorkOrderShift | null,
   ) {
     const clientName = clientEmail.split('@')[0] || 'Valued Client';
-    const projectNumber =
-      project?.number || workOrder?.orderNumber || 'N/A';
+    const projectNumber = project?.number || workOrder?.orderNumber || 'N/A';
     const shiftDate = shift?.date || workOrder?.startDate || 'N/A';
     const shiftName = shift?.shiftName || 'N/A';
     const jobLocation =
-      shift?.address || workOrder?.assignmentAddress || project?.location || 'N/A';
+      shift?.address ||
+      workOrder?.assignmentAddress ||
+      project?.location ||
+      'N/A';
     const shiftHours =
       shift?.startTime && shift?.endTime
         ? `${shift.startTime} – ${shift.endTime}`

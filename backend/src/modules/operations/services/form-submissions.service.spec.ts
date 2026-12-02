@@ -12,7 +12,10 @@ import {
 } from './form-submissions.service';
 
 describe('TimeSheet derived from a Work Order', () => {
-  function setup(workers: string[], standalone: Partial<FormSubmission>[] = []) {
+  function setup(
+    workers: string[],
+    standalone: Partial<FormSubmission>[] = [],
+  ) {
     const stored = new Map<string, FormSubmission>();
     const target = {
       id: 'timesheet',
@@ -37,7 +40,8 @@ describe('TimeSheet derived from a Work Order', () => {
     const manager = {
       getRepository(entity: unknown) {
         if (entity === WorkOrderShift) return { findOne: async () => shift };
-        if (entity === FormTemplateEntity) return { find: async () => [target] };
+        if (entity === FormTemplateEntity)
+          return { find: async () => [target] };
         return repo;
       },
     };
@@ -107,12 +111,15 @@ describe('TimeSheet derived from a Work Order', () => {
   });
 
   it('preserves a complete standalone TimeSheet', async () => {
-    const { save, submit } = setup(['worker'], [
-      {
-        id: 'standalone',
-        data: { hours: [{ workerId: 'worker', status: 'completed' }] },
-      },
-    ]);
+    const { save, submit } = setup(
+      ['worker'],
+      [
+        {
+          id: 'standalone',
+          data: { hours: [{ workerId: 'worker', status: 'completed' }] },
+        },
+      ],
+    );
     await submit();
     expect(save).not.toHaveBeenCalled();
   });

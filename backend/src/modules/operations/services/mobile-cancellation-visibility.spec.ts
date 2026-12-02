@@ -5,7 +5,7 @@ jest.mock('../../integrations/integrations.service', () => ({
 import { WorkOrdersService } from './work-orders.service';
 
 describe('mobile cancellation visibility', () => {
-  const service = Object.create(WorkOrdersService.prototype) as any;
+  const service = Object.create(WorkOrdersService.prototype);
   function assignment(acknowledged = false, cancelled = true) {
     return {
       id: 'wo1',

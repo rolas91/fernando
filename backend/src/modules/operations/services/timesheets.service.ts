@@ -44,10 +44,16 @@ export class TimesheetsService {
 
   async pendingSummary() {
     await this.reconcileTimesheetSubmissions();
-    return { pending: await this.timesheetsRepo.count({ where: { variant: 'internal', status: 'pending' } }) };
+    return {
+      pending: await this.timesheetsRepo.count({
+        where: { variant: 'internal', status: 'pending' },
+      }),
+    };
   }
 
-  async prepareForRead() { await this.reconcileTimesheetSubmissions(); }
+  async prepareForRead() {
+    await this.reconcileTimesheetSubmissions();
+  }
 
   async findAll() {
     await this.reconcileTimesheetSubmissions();

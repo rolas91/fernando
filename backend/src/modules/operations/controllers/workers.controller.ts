@@ -84,7 +84,11 @@ export class WorkersController {
     @Body() dto: RegisterFcmTokenDto,
     @Req() req: ReqWithOpsUser,
   ) {
-    return this.workersService.registerFcmTokenForActor(dto.token, req.user);
+    return this.workersService.registerFcmTokenForActor(
+      dto.token,
+      req.user,
+      dto.deviceId,
+    );
   }
 
   @Delete('me/fcm-token')
@@ -93,7 +97,11 @@ export class WorkersController {
     @Body() dto: UnregisterFcmTokenDto,
     @Req() req: ReqWithOpsUser,
   ) {
-    return this.workersService.unregisterFcmTokenForActor(dto.token, req.user);
+    return this.workersService.unregisterFcmTokenForActor(
+      dto.token,
+      req.user,
+      dto.deviceId,
+    );
   }
 
   @Get('me/profile')

@@ -327,9 +327,7 @@ describe('requested improvements', () => {
     expect(service.formSubmissionsRepo.findOne).toHaveBeenCalledWith({
       where: { id: 'sub', workOrderId: 'w', status: 'submitted' },
     });
-    expect(
-      service.integrations.sendEmailWithAttachment,
-    ).toHaveBeenCalledWith(
+    expect(service.integrations.sendEmailWithAttachment).toHaveBeenCalledWith(
       'client@example.com',
       'Work Order Copy – Project #N/A | 2026-11-18',
       expect.stringContaining('Please find attached a copy of the Work Order'),
@@ -342,9 +340,7 @@ describe('requested improvements', () => {
     await expect(
       service.emailWorkOrderPdf('w', 'sub', 'not-an-email'),
     ).rejects.toThrow('A valid recipient email is required.');
-    expect(
-      service.integrations.sendEmailWithAttachment,
-    ).not.toHaveBeenCalled();
+    expect(service.integrations.sendEmailWithAttachment).not.toHaveBeenCalled();
     service.integrations.sendEmailWithAttachment.mockRejectedValue(
       new Error('SendGrid unavailable'),
     );

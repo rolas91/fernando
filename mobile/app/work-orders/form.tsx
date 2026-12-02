@@ -936,6 +936,16 @@ function asInputValue(value: unknown) {
   return JSON.stringify(value);
 }
 
+function asCheckboxValue(value: unknown) {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  return false;
+}
+
 function fieldInitialValue(
   field: FormField,
   suggested: Record<string, unknown>,
@@ -1074,12 +1084,17 @@ function formFieldValue(
     field.dataBinding.editable === false &&
     Object.prototype.hasOwnProperty.call(suggestedData, field.id)
   ) {
-    return suggested;
+    return field.type === 'checkbox'
+      ? asCheckboxValue(suggested)
+      : suggested;
   }
   if (!Object.prototype.hasOwnProperty.call(existingData, field.id))
-    return suggested;
+    return field.type === 'checkbox' ? asCheckboxValue(suggested) : suggested;
   if (field.type === 'timesheet') {
     return mergeTimesheetRows(suggested, existingData[field.id], settings);
+  }
+  if (field.type === 'checkbox') {
+    return asCheckboxValue(existingData[field.id]);
   }
   return existingData[field.id];
 }
@@ -2788,7 +2803,7 @@ function DynamicField({
 
       {field.type === 'checkbox' ? (
         <Pressable
-          onPress={() => onChange(!(value === true))}
+          onPress={() => onChange(!asCheckboxValue(value))}
           className="flex-row items-center gap-2.5 rounded-[14px] px-3.5 py-3"
           style={{
             borderWidth: 1,

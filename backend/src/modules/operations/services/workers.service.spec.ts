@@ -1,4 +1,4 @@
-import { applyLegacyTypeField } from './workers.service';
+import { applyLegacyTypeField, WorkersService } from './workers.service';
 import type { Worker } from '../../../entities/worker.entity';
 import type { WorkerRole } from '../../../entities/worker-role.entity';
 
@@ -57,5 +57,87 @@ describe('applyLegacyTypeField', () => {
     const worker = makeWorker('OriginalType');
     applyLegacyTypeField(worker, undefined as unknown as WorkerRole[]);
     expect(worker.type).toBe('OriginalType');
+  });
+});
+
+describe('push token registration', () => {
+  const actor = {
+    id: 'user-1',
+    email: 'worker@example.com',
+    permissions: [],
+    roles: [],
+  } as never;
+
+  function createService(worker: Record<string, unknown>) {
+    const repo = {
+      findOne: jest.fn().mockResolvedValue(worker),
+      save: jest.fn((value: unknown) => Promise.resolve(value)),
+    };
+    const realtime = { emitTableUpdated: jest.fn() };
+    const service = new WorkersService(
+      repo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      realtime as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    return { service, repo, realtime };
+  }
+
+  it('replaces the previous token of the same device on rotation', async () => {
+    const worker = {
+      id: 'w1',
+      email: 'worker@example.com',
+      userId: 'user-1',
+      fcmTokens: ['token-a'],
+      fcmDevices: { 'device-1': ['token-a'] },
+    };
+    const { service } = createService(worker);
+
+    await service.registerFcmTokenForActor('token-b', actor, 'device-1');
+
+    expect(worker.fcmTokens).toEqual(['token-b']);
+    expect(worker.fcmDevices).toEqual({ 'device-1': ['token-b'] });
+  });
+
+  it('removes every token of the device on sign-out', async () => {
+    const worker = {
+      id: 'w1',
+      email: 'worker@example.com',
+      userId: 'user-1',
+      fcmTokens: ['token-a', 'token-b'],
+      fcmDevices: { 'device-1': ['token-a'], 'device-2': ['token-b'] },
+    };
+    const { service } = createService(worker);
+
+    const result = await service.unregisterFcmTokenForActor(
+      'token-a',
+      actor,
+      'device-1',
+    );
+
+    expect(worker.fcmTokens).toEqual(['token-b']);
+    expect(worker.fcmDevices).toEqual({ 'device-2': ['token-b'] });
+    expect(result.removed).toBe(true);
+  });
+
+  it('keeps the tokens of the other devices when a device signs out', async () => {
+    const worker = {
+      id: 'w1',
+      email: 'worker@example.com',
+      userId: 'user-1',
+      fcmTokens: ['token-a', 'token-b'],
+      fcmDevices: { 'device-1': ['token-a'], 'device-2': ['token-b'] },
+    };
+    const { service } = createService(worker);
+
+    await service.unregisterFcmTokenForActor('token-a', actor, 'device-1');
+
+    expect(worker.fcmTokens).toEqual(['token-b']);
   });
 });

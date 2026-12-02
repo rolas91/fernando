@@ -8,7 +8,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHash, createHmac } from 'crypto';
 import sharp from 'sharp';
-import { safeDocumentFileName, uniqueDocumentFileName } from './document-file-name';
+import {
+  safeDocumentFileName,
+  uniqueDocumentFileName,
+} from './document-file-name';
 import {
   ALLOWED_MIME_BY_UPLOAD_SCOPE,
   normalizeUploadMimeForScope,

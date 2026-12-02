@@ -538,6 +538,9 @@ export type FormFieldUiHints = {
   containerClassName?: string;
   labelClassName?: string;
   inputClassName?: string;
+  accentColor?: string;
+  backgroundColor?: string;
+  icon?: string;
 };
 
 export type FormFieldDataBinding = {

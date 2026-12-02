@@ -118,16 +118,16 @@ describe('WorkOrdersService mobile required-action completion', () => {
         },
       ],
     } as WorkOrder;
-    const mobileCompletion = (
-      service as unknown as {
-        resolveMobileShiftCompletion(workOrders: WorkOrder[]): Promise<{
-          completedShiftKeys: Set<string>;
-          completedTemplateIdsByShift: Map<string, Set<string>>;
-        }>;
-      }
-    );
+    const mobileCompletion = service as unknown as {
+      resolveMobileShiftCompletion(workOrders: WorkOrder[]): Promise<{
+        completedShiftKeys: Set<string>;
+        completedTemplateIdsByShift: Map<string, Set<string>>;
+      }>;
+    };
 
-    const before = await mobileCompletion.resolveMobileShiftCompletion([workOrder]);
+    const before = await mobileCompletion.resolveMobileShiftCompletion([
+      workOrder,
+    ]);
     expect(before.completedTemplateIdsByShift.get('wo-1:shift-1')).toEqual(
       new Set(['template-wo']),
     );
@@ -137,7 +137,9 @@ describe('WorkOrdersService mobile required-action completion', () => {
       ...submissions[0],
       templateId: 'template-timesheet',
     });
-    const completion = await mobileCompletion.resolveMobileShiftCompletion([workOrder]);
+    const completion = await mobileCompletion.resolveMobileShiftCompletion([
+      workOrder,
+    ]);
 
     expect(completion.completedTemplateIdsByShift.get('wo-1:shift-1')).toEqual(
       new Set(['template-wo', 'template-timesheet']),
@@ -1002,43 +1004,71 @@ describe('WorkOrdersService.findOne shifts merge', () => {
   });
 });
 
-
 describe('PM approval isolation for independent shift updates', () => {
   const service = Object.create(WorkOrdersService.prototype) as {
-    preserveUnchangedLockedShifts(previous: Record<string, unknown>[], next: Record<string, unknown>[], changed: string[] | undefined, workOrderId: string, completed: Set<string>): Record<string, unknown>[];
-    assertPmApprovedShiftsUnchanged(previous: Record<string, unknown>[], next: Record<string, unknown>[]): void;
+    preserveUnchangedLockedShifts(
+      previous: Record<string, unknown>[],
+      next: Record<string, unknown>[],
+      changed: string[] | undefined,
+      workOrderId: string,
+      completed: Set<string>,
+    ): Record<string, unknown>[];
+    assertPmApprovedShiftsUnchanged(
+      previous: Record<string, unknown>[],
+      next: Record<string, unknown>[],
+    ): void;
   };
   const approved = {
-    id: 'approved', date: '2026-10-26', pmApprovedAt: '2026-10-27T10:00:00Z',
-    roles: [{ id: 'role', workerConfirmations: [{ workerId: 'worker', status: 'confirmed' }] }],
+    id: 'approved',
+    date: '2026-10-26',
+    pmApprovedAt: '2026-10-27T10:00:00Z',
+    roles: [
+      {
+        id: 'role',
+        workerConfirmations: [{ workerId: 'worker', status: 'confirmed' }],
+      },
+    ],
   };
   const independent = { id: 'independent', date: '2026-11-13', roles: [] };
   const staleApproved = { ...approved, roles: [{ id: 'role' }] };
   it('preserves a completed sibling while cancelling a confirmed shift', () => {
     const completed = { ...approved, pmApprovedAt: null };
     const cancelled = { ...independent, cancelled: true };
-    expect(service.preserveUnchangedLockedShifts(
-      [completed, independent],
-      [{ ...completed, roles: [] }, cancelled],
-      [independent.id],
-      'wo-1',
-      new Set(['wo-1:approved']),
-    )).toEqual([completed, cancelled]);
+    expect(
+      service.preserveUnchangedLockedShifts(
+        [completed, independent],
+        [{ ...completed, roles: [] }, cancelled],
+        [independent.id],
+        'wo-1',
+        new Set(['wo-1:approved']),
+      ),
+    ).toEqual([completed, cancelled]);
   });
   const validate = (next: Record<string, unknown>[], changed?: string[]) => {
-    const preserved = service.preserveUnchangedLockedShifts([approved, independent], next, changed, 'wo-1', new Set());
+    const preserved = service.preserveUnchangedLockedShifts(
+      [approved, independent],
+      next,
+      changed,
+      'wo-1',
+      new Set(),
+    );
     service.assertPmApprovedShiftsUnchanged([approved, independent], preserved);
     return preserved;
   };
   it('allows editing an independent shift and preserves the approved sibling exactly', () => {
     const edited = { ...independent, date: '2026-11-14' };
-    expect(validate([staleApproved, edited], ['independent'])).toEqual([approved, edited]);
+    expect(validate([staleApproved, edited], ['independent'])).toEqual([
+      approved,
+      edited,
+    ]);
   });
   it('allows deleting an independent shift despite stale sibling confirmation data', () => {
     expect(validate([staleApproved], [])).toEqual([approved]);
   });
   it('still rejects editing an approved shift', () => {
-    expect(() => validate([staleApproved, independent], ['approved'])).toThrow('is locked');
+    expect(() => validate([staleApproved, independent], ['approved'])).toThrow(
+      'is locked',
+    );
   });
   it('still rejects deleting an approved shift even if omitted from changed IDs', () => {
     expect(() => validate([independent], [])).toThrow('is locked');
@@ -1048,15 +1078,31 @@ describe('PM approval isolation for independent shift updates', () => {
   });
 });
 
-
 describe('WorkOrdersService ranged assignment reads', () => {
   function setup() {
     const rows = [{ id: 'assignment', shifts: [] }];
-    const builder = { where: jest.fn().mockReturnThis(), orderBy: jest.fn().mockReturnThis(), getMany: jest.fn(async () => rows) };
-    const repo = { find: jest.fn(async () => rows), createQueryBuilder: jest.fn(() => builder) };
-    const service = Object.create(WorkOrdersService.prototype) as WorkOrdersService;
+    const builder = {
+      where: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getMany: jest.fn(async () => rows),
+    };
+    const repo = {
+      find: jest.fn(async () => rows),
+      createQueryBuilder: jest.fn(() => builder),
+    };
+    const service = Object.create(
+      WorkOrdersService.prototype,
+    ) as WorkOrdersService;
     Object.assign(service, { workOrdersRepo: repo });
-    const complete = [{ id: 'assignment', shifts: [{ id: 'outside', date: '2026-10-26' }, { id: 'inside', date: '2026-11-13' }] }];
+    const complete = [
+      {
+        id: 'assignment',
+        shifts: [
+          { id: 'outside', date: '2026-10-26' },
+          { id: 'inside', date: '2026-11-13' },
+        ],
+      },
+    ];
     const merge = jest.fn(async () => complete);
     Object.assign(service, { mergeShiftsWithRelational: merge });
     return { service, repo, builder, merge, rows, complete };
@@ -1072,29 +1118,40 @@ describe('WorkOrdersService ranged assignment reads', () => {
     const range = { from: '2026-11-13', to: '2026-11-13' };
     expect(await service.findAll(range)).toEqual(complete);
     expect(repo.find).not.toHaveBeenCalled();
-    expect(builder.where).toHaveBeenCalledWith(expect.stringContaining('range_shift.date BETWEEN :from AND :to'), range);
+    expect(builder.where).toHaveBeenCalledWith(
+      expect.stringContaining('range_shift.date BETWEEN :from AND :to'),
+      range,
+    );
     expect(builder.orderBy).toHaveBeenCalledWith('work_order.startDate', 'ASC');
     expect(merge).toHaveBeenCalledWith(rows);
   });
   it('rejects invalid ranges before querying the database', async () => {
     const { service, repo } = setup();
-    await expect(service.findAll({ from: '2026-11-14', to: '2026-11-13' })).rejects.toThrow('valid from/to date range');
+    await expect(
+      service.findAll({ from: '2026-11-14', to: '2026-11-13' }),
+    ).rejects.toThrow('valid from/to date range');
     expect(repo.find).not.toHaveBeenCalled();
     expect(repo.createQueryBuilder).not.toHaveBeenCalled();
   });
 });
 
-
 describe('ranged assignment SQL', () => {
   it('preserves soft-delete filtering and parameter binding without a database connection', async () => {
     const source = new DataSource({ type: 'postgres', entities: [WorkOrder] });
-    await (source as unknown as { buildMetadatas(): Promise<void> }).buildMetadatas();
+    await (
+      source as unknown as { buildMetadatas(): Promise<void> }
+    ).buildMetadatas();
     const repo = source.getRepository(WorkOrder);
     const builder = repo.createQueryBuilder('work_order');
     jest.spyOn(repo, 'createQueryBuilder').mockReturnValue(builder);
     jest.spyOn(builder, 'getMany').mockResolvedValue([]);
-    const service = Object.create(WorkOrdersService.prototype) as WorkOrdersService;
-    Object.assign(service, { workOrdersRepo: repo, mergeShiftsWithRelational: jest.fn(async (rows: WorkOrder[]) => rows) });
+    const service = Object.create(
+      WorkOrdersService.prototype,
+    ) as WorkOrdersService;
+    Object.assign(service, {
+      workOrdersRepo: repo,
+      mergeShiftsWithRelational: jest.fn(async (rows: WorkOrder[]) => rows),
+    });
     await service.findAll({ from: '2026-11-13', to: '2026-11-14' });
     const [sql, params] = builder.getQueryAndParameters();
     expect(sql).toContain('"work_order"."deleted_at" IS NULL');

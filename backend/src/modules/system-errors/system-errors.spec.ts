@@ -155,19 +155,31 @@ class TestAuthModule {}
 describe('system error module wiring', () => {
   it('starts with its real middleware and attributes ingestion to the request', async () => {
     const query = jest.fn().mockResolvedValue([]);
-    const module = await Test.createTestingModule({ imports: [SystemErrorsModule] })
-      .overrideModule(AuthModule).useModule(TestAuthModule)
-      .overrideProvider(getRepositoryToken(SystemError)).useValue({ query, delete: jest.fn().mockResolvedValue({ affected: 0 }) })
-      .overrideGuard(OptionalErrorAuthGuard).useValue({ canActivate: () => true })
+    const module = await Test.createTestingModule({
+      imports: [SystemErrorsModule],
+    })
+      .overrideModule(AuthModule)
+      .useModule(TestAuthModule)
+      .overrideProvider(getRepositoryToken(SystemError))
+      .useValue({ query, delete: jest.fn().mockResolvedValue({ affected: 0 }) })
+      .overrideGuard(OptionalErrorAuthGuard)
+      .useValue({ canActivate: () => true })
       .compile();
     const app = module.createNestApplication();
     try {
       await app.init();
-      const response = await request(app.getHttpServer()).post('/system-errors/report').send({ message: 'Module wiring test' }).expect(202);
+      const response = await request(app.getHttpServer())
+        .post('/system-errors/report')
+        .send({ message: 'Module wiring test' })
+        .expect(202);
       expect(response.headers['x-request-id']).toMatch(/^[a-f0-9-]{36}$/);
-      expect(query.mock.calls[0][1]).toContain(response.headers['x-request-id']);
+      expect(query.mock.calls[0][1]).toContain(
+        response.headers['x-request-id'],
+      );
       expect(query.mock.calls[0][1]).toContain('FE');
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 });
 

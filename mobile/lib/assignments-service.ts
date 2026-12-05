@@ -1,4 +1,8 @@
 import { requireApiBaseUrl } from './api-config';
+import {
+  assignmentQueryString,
+  buildAssignmentQuery,
+} from './assignment-query';
 import { apiResponseError, fetchWithFriendlyNetworkError } from './auth-errors';
 
 export type AssignmentStatusFilter =
@@ -140,14 +144,12 @@ export async function fetchAssignments(params: {
   token: string;
   status: AssignmentStatusFilter;
   search?: string;
+  shiftId?: string;
 }) {
-  const query = new URLSearchParams();
-  query.set('status', params.status);
-  const search = params.search?.trim();
-  if (search) query.set('search', search);
+  const query = assignmentQueryString(buildAssignmentQuery(params));
 
   return request<AssignmentListItem[]>(
-    `/work-orders/mobile/assignments?${query.toString()}`,
+    `/work-orders/mobile/assignments?${query}`,
     params.token,
   );
 }
@@ -155,11 +157,16 @@ export async function fetchAssignments(params: {
 export function fetchAssignmentById(params: {
   token: string;
   assignmentId: string;
+  shiftId?: string;
 }) {
+  const query = assignmentQueryString(
+    buildAssignmentQuery({ shiftId: params.shiftId }),
+  );
+  const suffix = query ? `?${query}` : '';
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
   return request<AssignmentListItem>(
-    `/work-orders/mobile/assignments/${encodeURIComponent(params.assignmentId)}`,
+    `/work-orders/mobile/assignments/${encodeURIComponent(params.assignmentId)}${suffix}`,
     params.token,
     { signal: controller.signal },
   )

@@ -21,7 +21,7 @@ import { WebView } from 'react-native-webview';
 import { PageHeader, NAVY } from '@/components/page-header';
 import { useAuth } from '@/contexts/auth-context';
 import {
-  fetchAssignments,
+  fetchAssignmentById,
   type AssignmentListItem,
 } from '@/lib/assignments-service';
 
@@ -138,13 +138,16 @@ export default function JobDocumentsScreen() {
     section?: string;
   }>();
   const assignmentsQuery = useQuery({
-    queryKey: ['mobile-assignments-quick-docs', token],
-    enabled: Boolean(token),
-    queryFn: () => fetchAssignments({ token: token as string, status: 'all' }),
+    queryKey: ['mobile-assignment-documents', token, assignmentId, shiftId],
+    enabled: Boolean(token && assignmentId),
+    queryFn: () =>
+      fetchAssignmentById({
+        token: token as string,
+        assignmentId: assignmentId as string,
+        shiftId: shiftId || undefined,
+      }),
   });
-  const assignment = assignmentsQuery.data?.find(
-    (item) => item.id === assignmentId,
-  );
+  const assignment = assignmentsQuery.data ?? null;
   const allNotes = assignment?.quickAccess?.notes ?? [];
   const notes = shiftId
     ? allNotes.filter(

@@ -23,6 +23,7 @@
     "build:backend": "node scripts/nx.cjs run backend:build",
     "build:mobile:web": "node scripts/nx.cjs run mobile:build-web",
     "build:android": "node scripts/nx.cjs run mobile:build-android",
+    "build:aab": "node scripts/nx.cjs run mobile:build-aab",
     "build:ios": "node scripts/nx.cjs run mobile:build-ios",
     "typecheck": "node scripts/nx.cjs run-many -t typecheck -p frontend backend mobile --parallel=3",
     "test": "node scripts/nx.cjs run-many -t test -p frontend backend mobile --parallel=1",

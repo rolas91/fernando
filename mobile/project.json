@@ -61,6 +61,14 @@
       },
       "cache": false
     },
+    "build-aab": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node scripts/run-project.cjs mobile build:aab",
+        "cwd": "."
+      },
+      "cache": false
+    },
     "build-ios": {
       "executor": "nx:run-commands",
       "options": {

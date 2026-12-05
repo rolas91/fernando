@@ -22,6 +22,10 @@ backend/public/
 **/tmp/
 **/.source-language/
 **/.expo/
+# Generated mobile projects must also be excluded from root-level EAS archives.
+/mobile/android/
+/mobile/ios/
+**/.gradle/
 **/web-build/
 **/logs/
 *.log

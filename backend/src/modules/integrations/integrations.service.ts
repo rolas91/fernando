@@ -170,6 +170,75 @@ export class IntegrationsService {
     return { success: true, simulated: false, provider, locations: geocoded };
   }
 
+  async notifyShiftWorkerRemoval(input: {
+    notificationId: string;
+    workerId: string;
+    shiftId: string;
+    shiftDate: string;
+    startTime: string;
+    endTime: string;
+    workOrderName: string;
+  }) {
+    const worker = await this.workersRepo.findOne({
+      where: { id: input.workerId },
+    });
+    if (!worker) return;
+    const title = 'Shift assignment notification';
+    const message = `Hi ${worker.firstName}, you have been removed from the shift at ${input.workOrderName} on ${input.shiftDate} (${input.startTime}-${input.endTime}). Please contact dispatch with any questions.`;
+    // Claim the event before sending push. The primary key makes this atomic,
+    // including when two saves observed the same previous assignment.
+    const inserted = await this.notificationsRepo
+      .createQueryBuilder()
+      .insert()
+      .into(Notification)
+      .values({
+        id: input.notificationId,
+        type: 'shift_assignment',
+        channel: 'in_app',
+        title,
+        message,
+        timestamp: new Date(),
+        read: false,
+        workerId: input.workerId,
+        // Removed workers must not be offered a link to an inaccessible shift.
+        link: null,
+        workOrderId: null,
+        shiftId: null,
+        roleId: null,
+        deliveryStatus: 'pending',
+      })
+      .orIgnore()
+      .returning('id')
+      .execute();
+    if (!(inserted.raw as unknown[]).length) return;
+    this.realtime.emitTableUpdated('notifications');
+    try {
+      const result = await this.sendFirebaseCloudMessage({
+        action: 'send_in_app',
+        notificationId: input.notificationId,
+        title,
+        message,
+        email: worker.email,
+        workerName: `${worker.firstName} ${worker.lastName}`.trim(),
+      });
+      await this.notificationsRepo.update(input.notificationId, {
+        deliveryStatus: result.success
+          ? result.simulated
+            ? 'simulated'
+            : 'sent'
+          : 'failed',
+        providerMessageId: result.messageId || result.error || null,
+      });
+    } catch (error) {
+      await this.notificationsRepo.update(input.notificationId, {
+        deliveryStatus: 'failed',
+      });
+      throw error;
+    } finally {
+      this.realtime.emitTableUpdated('notifications');
+    }
+  }
+
   async notifyWorkOrderAccessChange(input: {
     workOrderId: string;
     shiftId: string;

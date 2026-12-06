@@ -30,7 +30,6 @@ import {
   getWorkerConfirmationStatus,
   hasWorkersPendingInitialNotification,
   hasWorkerConfirmationRequest,
-  getShiftWorkerIdsToNotifyOfRemoval,
   isWorkerPendingInitialNotification,
   reactivateCancelledShiftWithManualStatus,
   prepareShiftDuplicate,
@@ -39,7 +38,6 @@ import { computeScheduleDashboardStats } from './scheduleDashboardStats';
 import NotifyWorkerModal, {
   NotificationRecipient,
   NotificationLogEntry,
-  sendNotificationAction,
 } from './NotifyWorkerModal';
 import NotificationLog from './NotificationLog';
 import { applyNotificationRequestEntriesToWorkOrder } from './notificationConfirmationUpdates';
@@ -3456,22 +3454,6 @@ const EditShiftModal: React.FC<{
       }
       return;
     }
-    const removedWorkerIds = getShiftWorkerIdsToNotifyOfRemoval(
-      shift,
-      normalizedRoles.flatMap((role) => role.assignedWorkers),
-    );
-    await Promise.allSettled(
-      removedWorkerIds.map(async (workerId) => {
-        const worker = getWorkerById(workerId);
-        if (!worker) return;
-        await sendNotificationAction({
-          action: 'send_in_app',
-          email: worker.email,
-          workerName: `${worker.firstName} ${worker.lastName}`,
-          message: `Hi ${worker.firstName}, you have been removed from the shift at ${project?.name || wo.title} on ${shift.date} (${nextStartTime}-${nextEndTime}). Please contact dispatch with any questions.`,
-        });
-      }),
-    );
     toast(
       isNewCancellation
         ? {

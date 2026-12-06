@@ -142,20 +142,20 @@ assert.deepEqual(
 assert.deepEqual(getShiftWorkerIdsToNotifyOfRemoval(undefined, ['w1']), []);
 assert.deepEqual(getShiftWorkerIdsToNotifyOfRemoval({ roles: [] }, []), []);
 
-// Both shift editors must use the shared gate instead of notifying every
-// removed worker.
+// Removal delivery now belongs to the backend's persisted before/after diff.
+// Editors must not resend removals from stale form snapshots.
 for (const file of ['SchedulerView.tsx', 'SchedulerCalendarView.tsx']) {
   const source = fs.readFileSync(
     path.join(__dirname, '../src/components/scheduler', file),
     'utf8',
   );
   assert.ok(
-    source.includes('getShiftWorkerIdsToNotifyOfRemoval('),
-    `${file} must gate removal notifications on a previous send`,
+    !source.includes('getShiftWorkerIdsToNotifyOfRemoval('),
+    `${file} must leave removal delivery to the backend`,
   );
   assert.ok(
-    !source.includes('...originalWorkerIds]'),
-    `${file} must not notify every worker removed from the shift`,
+    !source.includes('you have been removed from the shift at'),
+    `${file} must not send duplicate client-side removal notifications`,
   );
 }
 

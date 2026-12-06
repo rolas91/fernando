@@ -47,3 +47,6 @@ backend/public/
 **/*service-account*.json
 **/*serviceAccount*.json
 **/credentials.json
+
+# Local Git authentication credentials
+UsersrsanchezAppDataLocalTempopencodegh-creds.txt

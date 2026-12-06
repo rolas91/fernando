@@ -53,6 +53,7 @@ import { NumberingService } from './numbering.service';
 import type { UserAccessContext } from '../../access/ports/access.port';
 import { findWorkerForActor } from '../utils/worker-actor-lookup.util';
 import { IntegrationsService } from '../../integrations/integrations.service';
+import { shiftWorkerRemovalChanges } from '../utils/shift-worker-removal.util';
 
 type MobileAssignmentQuery = {
   shiftId?: string;
@@ -2414,6 +2415,14 @@ This is an automated notification from DR Traffic Control.`;
         workOrder.shifts,
       );
     }
+    const removalNotifications =
+      dto.shifts !== undefined
+        ? shiftWorkerRemovalChanges(
+            id,
+            previousShiftsSnapshot,
+            workOrder.shifts,
+          )
+        : [];
     const accessNotificationChanges =
       dto.shifts !== undefined
         ? workOrderAccessNotificationChanges(
@@ -2469,6 +2478,31 @@ This is an automated notification from DR Traffic Control.`;
       );
     }
     await this.refreshShifts(saved);
+    if (removalNotifications.length > 0) {
+      const project = saved.projectId
+        ? await this.projectsRepo
+            .findOne({ where: { id: saved.projectId } })
+            .catch(() => null)
+        : null;
+      const results = await Promise.allSettled(
+        removalNotifications.map((change) =>
+          this.integrations.notifyShiftWorkerRemoval({
+            ...change,
+            workOrderName:
+              project?.name ||
+              saved.title ||
+              saved.orderNumber ||
+              'your assignment',
+          }),
+        ),
+      );
+      results.forEach((result, index) => {
+        if (result.status === 'rejected')
+          this.logger.warn(
+            `Failed to notify worker ${removalNotifications[index].workerId} about removal from shift ${removalNotifications[index].shiftId}: ${String(result.reason)}`,
+          );
+      });
+    }
     if (accessNotificationChanges.length > 0) {
       const notificationResults = await Promise.allSettled(
         accessNotificationChanges.map((change) =>

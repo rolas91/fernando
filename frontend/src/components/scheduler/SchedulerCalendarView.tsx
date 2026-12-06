@@ -16,7 +16,8 @@ import React, {
 import { useAppContext } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { getLocalDateString, getWeekDates } from '@/lib/dates';
+import { getLocalDateString } from '@/lib/dates';
+import { getShiftRepeatDates, getShiftRepeatWeeks } from '@/lib/shiftRepeat';
 import {
   cancelShift,
   dbBulkCreateShifts,
@@ -34,7 +35,6 @@ import {
 import NotifyWorkerModal, {
   NotificationRecipient,
   NotificationLogEntry,
-  sendNotificationAction,
 } from './NotifyWorkerModal';
 import { applyNotificationRequestEntriesToWorkOrder } from './notificationConfirmationUpdates';
 import WorkOrderFileUploadsField from '@/components/workorders/WorkOrderFileUploadsField';
@@ -69,7 +69,6 @@ import {
   canCancelShiftStatus,
   hasWorkersPendingInitialNotification,
   hasWorkerConfirmationRequest,
-  getShiftWorkerIdsToNotifyOfRemoval,
   isWorkerPendingInitialNotification,
   reactivateCancelledShiftWithManualStatus,
   prepareShiftDuplicate,
@@ -4306,6 +4305,8 @@ const EditShiftModal: React.FC<{
   const today = getLocalDateString();
   const [repeatForWeek, setRepeatForWeek] = useState(false);
   const [repeatDays, setRepeatDays] = useState<Record<number, boolean>>({});
+  const [repeatNextWeek, setRepeatNextWeek] = useState(false);
+  const [nextWeekDays, setNextWeekDays] = useState<Record<number, boolean>>({});
   if (!wo) return null;
   const d = new Date(shiftDate + 'T12:00:00');
   const selectedTemplate = activeShiftTemplates.find(
@@ -4635,14 +4636,12 @@ const EditShiftModal: React.FC<{
 
     let datesToCreate: string[] = [shiftDate];
     if (isNewShiftDraft && repeatForWeek) {
-      const week = getWeekDates(shiftDate);
-      const extras = week
-        .filter(
-          ({ date, dayOfWeek }) =>
-            date >= saveDate && date !== shiftDate && repeatDays[dayOfWeek],
-        )
-        .map(({ date }) => date);
-      datesToCreate = Array.from(new Set([...datesToCreate, ...extras]));
+      datesToCreate = getShiftRepeatDates(
+        shiftDate,
+        saveDate,
+        repeatDays,
+        repeatNextWeek ? nextWeekDays : undefined,
+      );
     }
 
     const validDates = datesToCreate.filter((d) =>
@@ -4851,24 +4850,6 @@ const EditShiftModal: React.FC<{
         toast({ ...feedback, variant: 'destructive' });
       }
       return;
-    }
-    if (found) {
-      const removedWorkerIds = getShiftWorkerIdsToNotifyOfRemoval(
-        shift,
-        normalizedRoles.flatMap((role) => role.assignedWorkers),
-      );
-      await Promise.allSettled(
-        removedWorkerIds.map(async (workerId) => {
-          const worker = getWorkerById(workerId);
-          if (!worker) return;
-          await sendNotificationAction({
-            action: 'send_in_app',
-            email: worker.email,
-            workerName: `${worker.firstName} ${worker.lastName}`,
-            message: `Hi ${worker.firstName}, you have been removed from the shift at ${project?.name || wo.title} on ${shiftDate} (${nextStartTime}-${nextEndTime}). Please contact dispatch with any questions.`,
-          });
-        }),
-      );
     }
     if (isNewCancellation) {
       toast({
@@ -5596,7 +5577,7 @@ const EditShiftModal: React.FC<{
 
         {}
         {isNewShiftDraft && (
-          <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/50 flex-shrink-0">
+          <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/50 flex-shrink-0 max-h-[40vh] overflow-y-auto">
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -5611,7 +5592,7 @@ const EditShiftModal: React.FC<{
             </label>
             {repeatForWeek &&
               (() => {
-                const week = getWeekDates(shiftDate);
+                const weeks = getShiftRepeatWeeks(shiftDate);
                 const dayNames = [
                   'Sun',
                   'Mon',
@@ -5621,71 +5602,97 @@ const EditShiftModal: React.FC<{
                   'Fri',
                   'Sat',
                 ];
-                const selectedCount = week.filter(
-                  ({ date, dayOfWeek }) =>
-                    date >= today &&
-                    isShiftDateWithinAssignmentRange(date, wo) &&
-                    (date === shiftDate || repeatDays[dayOfWeek]),
+                const selectedCount = getShiftRepeatDates(
+                  shiftDate,
+                  today,
+                  repeatDays,
+                  repeatNextWeek ? nextWeekDays : undefined,
+                ).filter(
+                  (date) =>
+                    date >= today && isShiftDateWithinAssignmentRange(date, wo),
                 ).length;
                 return (
                   <div className="mt-3 ml-6">
-                    <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                      {week.map(({ date, dayOfWeek }) => {
-                        const isSource = date === shiftDate;
-                        const inRange = isShiftDateWithinAssignmentRange(
-                          date,
-                          wo,
-                        );
-                        const isPast = date < today;
-                        const disabled = isSource || !inRange || isPast;
-                        const checked =
-                          !isPast &&
-                          inRange &&
-                          (isSource || !!repeatDays[dayOfWeek]);
-                        return (
-                          <label
-                            key={date}
-                            className={`flex flex-col items-center gap-1 rounded-lg border p-2 text-xs ${
-                              isSource
-                                ? 'border-primary bg-primary/5 cursor-default'
-                                : !inRange || isPast
-                                  ? 'border-gray-200 bg-gray-100 opacity-50 cursor-not-allowed'
-                                  : checked
-                                    ? 'border-primary bg-primary/10 cursor-pointer'
-                                    : 'border-gray-200 hover:border-gray-300 cursor-pointer'
-                            }`}
-                            title={
-                              isPast
-                                ? 'Cannot create shifts on past dates.'
-                                : isSource
-                                  ? 'Original shift date'
-                                  : !inRange
-                                    ? 'Outside assignment date range'
-                                    : undefined
-                            }
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={disabled}
-                              onChange={(e) =>
-                                setRepeatDays((prev) => ({
-                                  ...prev,
-                                  [dayOfWeek]: e.target.checked,
-                                }))
-                              }
-                              className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary disabled:opacity-60"
-                            />
-                            <span className="font-semibold text-gray-700">
-                              {dayNames[dayOfWeek]}
-                            </span>
-                            <span className="text-[10px] text-gray-500">
-                              {date.slice(5).replace('-', '/')}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
+                    <label className="mb-3 flex items-center gap-2 text-sm font-medium text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={repeatNextWeek}
+                        onChange={(e) => setRepeatNextWeek(e.target.checked)}
+                        className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                      />
+                      Also repeat next week
+                    </label>
+                    {weeks
+                      .slice(0, repeatNextWeek ? 2 : 1)
+                      .map((week, weekIndex) => (
+                        <fieldset key={weekIndex} className="mb-3 min-w-0">
+                          <legend className="mb-2 text-xs font-semibold text-gray-700">
+                            {weekIndex === 0 ? 'Shift week' : 'Next week'}
+                          </legend>
+                          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                            {week.map(({ date, dayOfWeek }) => {
+                              const isSource = date === shiftDate;
+                              const inRange = isShiftDateWithinAssignmentRange(
+                                date,
+                                wo,
+                              );
+                              const isPast = date < today;
+                              const disabled = isSource || !inRange || isPast;
+                              const checked =
+                                !isPast &&
+                                inRange &&
+                                (isSource ||
+                                  !!(
+                                    weekIndex === 0 ? repeatDays : nextWeekDays
+                                  )[dayOfWeek]);
+                              return (
+                                <label
+                                  key={date}
+                                  className={`flex flex-col items-center gap-1 rounded-lg border p-2 text-xs ${
+                                    isSource
+                                      ? 'border-primary bg-primary/5 cursor-default'
+                                      : !inRange || isPast
+                                        ? 'border-gray-200 bg-gray-100 opacity-50 cursor-not-allowed'
+                                        : checked
+                                          ? 'border-primary bg-primary/10 cursor-pointer'
+                                          : 'border-gray-200 hover:border-gray-300 cursor-pointer'
+                                  }`}
+                                  title={
+                                    isPast
+                                      ? 'Cannot create shifts on past dates.'
+                                      : isSource
+                                        ? 'Original shift date'
+                                        : !inRange
+                                          ? 'Outside assignment date range'
+                                          : undefined
+                                  }
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    disabled={disabled}
+                                    onChange={(e) =>
+                                      (weekIndex === 0
+                                        ? setRepeatDays
+                                        : setNextWeekDays)((prev) => ({
+                                        ...prev,
+                                        [dayOfWeek]: e.target.checked,
+                                      }))
+                                    }
+                                    className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary disabled:opacity-60"
+                                  />
+                                  <span className="font-semibold text-gray-700">
+                                    {dayNames[dayOfWeek]}
+                                  </span>
+                                  <span className="text-[10px] text-gray-500">
+                                    {date.slice(5).replace('-', '/')}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </fieldset>
+                      ))}
                     <p className="mt-2 text-xs text-gray-500">
                       {selectedCount} shift{selectedCount === 1 ? '' : 's'} will
                       be created
@@ -5741,12 +5748,14 @@ const EditShiftModal: React.FC<{
           {(() => {
             const repeatCount = (() => {
               if (!isNewShiftDraft || !repeatForWeek) return 0;
-              const week = getWeekDates(shiftDate);
-              return week.filter(
-                ({ date, dayOfWeek }) =>
-                  date >= today &&
-                  isShiftDateWithinAssignmentRange(date, wo) &&
-                  (date === shiftDate || repeatDays[dayOfWeek]),
+              return getShiftRepeatDates(
+                shiftDate,
+                today,
+                repeatDays,
+                repeatNextWeek ? nextWeekDays : undefined,
+              ).filter(
+                (date) =>
+                  date >= today && isShiftDateWithinAssignmentRange(date, wo),
               ).length;
             })();
             const buttonLabel = isNewShiftDraft

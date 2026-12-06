@@ -386,10 +386,10 @@ export default function AssignmentDetailScreen() {
   }, [assignment, selectedShiftId]);
 
   useEffect(() => {
-    if (typeof shiftId === 'string' && shiftId && shiftId !== selectedShiftId) {
+    if (typeof shiftId === 'string' && shiftId) {
       setSelectedShiftId(shiftId);
     }
-  }, [selectedShiftId, shiftId]);
+  }, [shiftId]);
 
   const templatesQuery = useQuery({
     queryKey: [

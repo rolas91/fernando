@@ -307,12 +307,18 @@ export default function AssignmentDetailScreen() {
   const openingCategoryRef = useRef<FormCategoryKey | null>(null);
 
   const assignmentsQuery = useQuery({
-    queryKey: ['mobile-assignment-detail', token, assignmentId],
+    queryKey: [
+      'mobile-assignment-detail',
+      token,
+      assignmentId,
+      selectedShiftId,
+    ],
     enabled: Boolean(token && assignmentId),
     queryFn: () =>
       fetchAssignmentById({
         token: token as string,
         assignmentId: assignmentId as string,
+        shiftId: selectedShiftId || undefined,
       }),
   });
 
@@ -380,10 +386,10 @@ export default function AssignmentDetailScreen() {
   }, [assignment, selectedShiftId]);
 
   useEffect(() => {
-    if (typeof shiftId === 'string' && shiftId && shiftId !== selectedShiftId) {
+    if (typeof shiftId === 'string' && shiftId) {
       setSelectedShiftId(shiftId);
     }
-  }, [selectedShiftId, shiftId]);
+  }, [shiftId]);
 
   const templatesQuery = useQuery({
     queryKey: [
@@ -673,7 +679,11 @@ export default function AssignmentDetailScreen() {
         onPress: () =>
           router.push({
             pathname: JOB_DOCUMENTS_HREF,
-            params: { assignmentId: assignment.id, section: 'documents' },
+            params: {
+              assignmentId: assignment.id,
+              shiftId: selectedShift?.id,
+              section: 'documents',
+            },
           }),
       });
     }

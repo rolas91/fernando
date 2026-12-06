@@ -28,6 +28,7 @@ Los comandos dev normales conservan las configuraciones .env de cada aplicación
 | npm run mobile:android / mobile:ios / mobile:web | Desarrollo de la app móvil |
 | npm run build | Compilar web y API |
 | npm run build:android / build:ios | EAS; requiere configurar Expo y firma |
+| npm run build:aab | AAB de Android en local, firmado y listo para Google Play |
 | npm run typecheck | Tipos de las tres aplicaciones |
 | npm test | Pruebas de las tres, incluidos contratos web/API del mismo commit |
 | npm run lint | Revisión sin correcciones automáticas |

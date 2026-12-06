@@ -25,7 +25,8 @@
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
       "package": "com.drtrafficcontrol.mobile",
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 106
     },
     "web": {
       "output": "static",
@@ -34,6 +35,7 @@
     "plugins": [
       "expo-router",
       "./plugins/with-play-update.cjs",
+      "./plugins/with-android-release-signing.cjs",
       "expo-notifications",
       [
         "expo-audio",

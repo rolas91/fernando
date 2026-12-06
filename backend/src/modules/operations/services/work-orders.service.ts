@@ -55,6 +55,7 @@ import { findWorkerForActor } from '../utils/worker-actor-lookup.util';
 import { IntegrationsService } from '../../integrations/integrations.service';
 
 type MobileAssignmentQuery = {
+  shiftId?: string;
   search?: string;
   filter?: 'all' | 'upcoming' | 'this_week' | 'completed';
   today?: string;
@@ -849,10 +850,26 @@ This is an automated notification from DR Traffic Control.`;
           ),
         ]),
       );
-      const items = pageRows.map(({ assignment, shift }) => ({
-        ...(fullById.get(assignment.id) ?? assignment),
-        shifts: [shift],
-      }));
+      const items = pageRows.map(({ assignment, shift }) => {
+        const full = fullById.get(assignment.id) ?? assignment;
+        const workOrder = pageWorkOrders.find((wo) => wo.id === assignment.id)!;
+        const scoped = this.buildMobileQuickAccess(
+          workOrder,
+          projectById.get(workOrder.projectId),
+          pageQuickAccessMaps,
+          new Set([shift.id]),
+          query.shiftId,
+        );
+        return {
+          ...full,
+          quickAccess: {
+            ...full.quickAccess,
+            documents: scoped.documents,
+            documentCount: scoped.documentCount,
+          },
+          shifts: [shift],
+        };
+      });
 
       return {
         items,
@@ -875,6 +892,7 @@ This is an automated notification from DR Traffic Control.`;
         shiftCompletion.completedAtByShift,
         quickAccessMaps,
         shiftTemplateById,
+        query.shiftId,
       ),
     );
   }
@@ -882,6 +900,7 @@ This is an automated notification from DR Traffic Control.`;
   async findMobileAssignmentForUser(
     actor: UserAccessContext | undefined,
     workOrderId: string,
+    documentShiftId?: string,
   ) {
     const worker = await this.resolveWorkerForMobileUser(actor);
     const rawWorkOrder = await this.workOrdersRepo.findOne({
@@ -916,6 +935,7 @@ This is an automated notification from DR Traffic Control.`;
       shiftCompletion.completedAtByShift,
       quickAccessMaps,
       shiftTemplateById,
+      documentShiftId,
     );
   }
 
@@ -1473,6 +1493,7 @@ This is an automated notification from DR Traffic Control.`;
       resourceSubmissionsByWorkOrderId: Map<string, FormSubmission[]>;
     },
     shiftTemplateById = new Map<string, ShiftCatalog>(),
+    documentShiftId?: string,
   ) {
     const workerShifts = (
       Array.isArray(workOrder.shifts) ? workOrder.shifts : []
@@ -1612,6 +1633,7 @@ This is an automated notification from DR Traffic Control.`;
       project,
       quickAccessMaps,
       visibleShiftIds,
+      documentShiftId,
     );
 
     return {
@@ -1817,8 +1839,9 @@ This is an automated notification from DR Traffic Control.`;
       resourceSubmissionsByWorkOrderId: Map<string, FormSubmission[]>;
     },
     visibleShiftIds?: Set<string>,
+    documentShiftId?: string,
   ) {
-    const visibleDocumentTypes = new Set<string>();
+    let visibleDocumentTypes: Set<string> | undefined;
     const visibleShiftNotes: MobileQuickAccessNote[] = [];
     for (const rawShift of Array.isArray(workOrder.shifts)
       ? workOrder.shifts
@@ -1832,7 +1855,19 @@ This is an automated notification from DR Traffic Control.`;
             (item): item is string => typeof item === 'string',
           )
         : [];
-      selected.forEach((item) => visibleDocumentTypes.add(item));
+      // Legacy clients omit the shift: only expose documents allowed in every
+      // visible shift. A requested shift must also belong to visibleShiftIds.
+      if (documentShiftId === undefined || shiftId === documentShiftId) {
+        const selectedUrls = new Set(selected);
+        visibleDocumentTypes =
+          visibleDocumentTypes === undefined
+            ? selectedUrls
+            : new Set(
+                [...visibleDocumentTypes].filter((url) =>
+                  selectedUrls.has(url),
+                ),
+              );
+      }
       if (typeof shift.notes === 'string' && shift.notes.trim()) {
         visibleShiftNotes.push({
           id: `shift_note_${shiftId}`,
@@ -1950,7 +1985,7 @@ This is an automated notification from DR Traffic Control.`;
       })),
     ];
     const documents = allDocuments.filter((document) =>
-      visibleDocumentTypes.has(document.url),
+      visibleDocumentTypes?.has(document.url),
     );
     const client = project?.clientId?.trim()
       ? (maps?.clientById.get(project.clientId) ?? null)

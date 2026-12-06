@@ -129,9 +129,11 @@ export class WorkOrdersController {
     @Query('now') now?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('shiftId') shiftId?: string,
   ) {
     return this.workOrdersService.findMobileAssignmentsForUser(req.user, {
       search,
+      shiftId,
       filter,
       today,
       now,
@@ -141,8 +143,17 @@ export class WorkOrdersController {
   }
 
   @Get('mobile/assignments/:id')
-  findMobileAssignment(@Req() req: ReqWithOpsUser, @Param('id') id: string) {
-    return this.workOrdersService.findMobileAssignmentForUser(req.user, id);
+  @ApiQuery({ name: 'shiftId', required: false, type: String })
+  findMobileAssignment(
+    @Req() req: ReqWithOpsUser,
+    @Param('id') id: string,
+    @Query('shiftId') shiftId?: string,
+  ) {
+    return this.workOrdersService.findMobileAssignmentForUser(
+      req.user,
+      id,
+      shiftId,
+    );
   }
 
   @Patch('mobile/assignments/:id/shifts/:shiftId/confirmation')

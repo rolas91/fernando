@@ -22,6 +22,10 @@ backend/public/
 **/tmp/
 **/.source-language/
 **/.expo/
+# Generated mobile projects must also be excluded from root-level EAS archives.
+/mobile/android/
+/mobile/ios/
+**/.gradle/
 **/web-build/
 **/logs/
 *.log
@@ -36,6 +40,9 @@ backend/public/
 *.pfx
 *.mobileprovision
 **/google-services.json
+# EAS Build solo sube lo versionado por git: sin esta excepcion el build de
+# Android falla con "google-services.json is missing".
+!mobile/google-services.json
 **/GoogleService-Info.plist
 **/*service-account*.json
 **/*serviceAccount*.json

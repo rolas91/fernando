@@ -1,11 +1,11 @@
 import { useNativeTheme } from '@/hooks/use-native-theme';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Modal,
   Pressable,
@@ -21,7 +21,7 @@ import { WebView } from 'react-native-webview';
 import { PageHeader, NAVY } from '@/components/page-header';
 import { useAuth } from '@/contexts/auth-context';
 import {
-  fetchAssignments,
+  fetchAssignmentById,
   type AssignmentListItem,
 } from '@/lib/assignments-service';
 
@@ -32,6 +32,12 @@ type JobNote = NonNullable<
   NonNullable<AssignmentListItem['quickAccess']>['notes']
 >[number];
 
+type DocumentsRead = {
+  scope: string;
+  status: 'loading' | 'ready' | 'error';
+  assignment: AssignmentListItem | null;
+};
+
 function pdfViewerUrl(url: string) {
   return `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url)}`;
 }
@@ -39,9 +45,11 @@ function pdfViewerUrl(url: string) {
 function DocumentCard({
   doc,
   onPreview,
+  onOpen,
 }: {
   doc: JobDocument;
   onPreview: (doc: JobDocument) => void;
+  onOpen: (doc: JobDocument) => void;
 }) {
   const { themeColor } = useNativeTheme();
   const isRequired = doc.tag === 'Required';
@@ -86,7 +94,7 @@ function DocumentCard({
               <Text className="text-sm font-bold text-white">Preview</Text>
             </Pressable>
             <Pressable
-              onPress={() => void Linking.openURL(doc.url)}
+              onPress={() => onOpen(doc)}
               className="flex-1 rounded-xl border border-[#CC0000] bg-white dark:bg-slate-800 py-2.5 items-center active:opacity-90"
             >
               <Text className="text-sm font-bold text-[#CC0000] dark:text-red-400">
@@ -137,25 +145,95 @@ export default function JobDocumentsScreen() {
     shiftId?: string;
     section?: string;
   }>();
-  const assignmentsQuery = useQuery({
-    queryKey: ['mobile-assignments-quick-docs', token],
-    enabled: Boolean(token),
-    queryFn: () => fetchAssignments({ token: token as string, status: 'all' }),
+  const scope = JSON.stringify([token, assignmentId, shiftId]);
+  const [read, setRead] = useState<DocumentsRead>({
+    scope,
+    status: 'loading',
+    assignment: null,
   });
-  const assignment = assignmentsQuery.data?.find(
-    (item) => item.id === assignmentId,
+  const [previewDoc, setPreviewDoc] = useState<JobDocument | null>(null);
+  const [viewerLoading, setViewerLoading] = useState(false);
+  const active = useRef(false);
+  const requestId = useRef(0);
+
+  // Document permissions must be checked with the server, never reused from cache.
+  const revalidate = useCallback(async () => {
+    const id = ++requestId.current;
+    setPreviewDoc(null);
+    setRead({ scope, status: 'loading', assignment: null });
+    try {
+      if (!token || !assignmentId) throw new Error('Assignment unavailable.');
+      const assignment = await fetchAssignmentById({
+        token,
+        assignmentId,
+        shiftId: shiftId || undefined,
+      });
+      if (!active.current || requestId.current !== id) return null;
+      setRead({ scope, status: 'ready', assignment });
+      return assignment;
+    } catch {
+      if (active.current && requestId.current === id) {
+        setRead({ scope, status: 'error', assignment: null });
+      }
+      return null;
+    }
+  }, [assignmentId, scope, shiftId, token]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const clear = () => {
+        active.current = false;
+        ++requestId.current;
+        setPreviewDoc(null);
+        setRead({ scope, status: 'loading', assignment: null });
+      };
+      const refresh = () => {
+        active.current = true;
+        void revalidate();
+      };
+      if (
+        AppState.currentState === 'active' ||
+        AppState.currentState === null
+      ) {
+        refresh();
+      }
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') refresh();
+        else clear();
+      });
+      return () => {
+        subscription.remove();
+        clear();
+      };
+    }, [revalidate, scope]),
   );
+
+  const assignment =
+    read.scope === scope && read.status === 'ready' ? read.assignment : null;
   const allNotes = assignment?.quickAccess?.notes ?? [];
   const notes = shiftId
-    ? allNotes.filter(
-        (note) => !note.shiftId || note.shiftId === shiftId,
-      )
+    ? allNotes.filter((note) => !note.shiftId || note.shiftId === shiftId)
     : allNotes;
   const documents = assignment?.quickAccess?.documents ?? [];
   const showNotes = section !== 'documents';
   const showDocuments = section !== 'notes';
-  const [previewDoc, setPreviewDoc] = useState<JobDocument | null>(null);
-  const [viewerLoading, setViewerLoading] = useState(false);
+  const authorizedPreview = documents.find(
+    (doc) => doc.url === previewDoc?.url,
+  );
+  const openDocument = async (doc: JobDocument, external: boolean) => {
+    const id = requestId.current + 1;
+    const latest = await revalidate();
+    const allowed = latest?.quickAccess?.documents?.find(
+      (item) => item.url === doc.url,
+    );
+    if (!active.current || requestId.current !== id || !allowed) return;
+    if (external) {
+      await Linking.openURL(allowed.url);
+    } else {
+      setViewerLoading(true);
+      setPreviewDoc(allowed);
+    }
+  };
 
   return (
     <View className="flex-1 bg-[#eef3fb] dark:bg-[#0f172a]">
@@ -177,10 +255,22 @@ export default function JobDocumentsScreen() {
           className="flex-1"
           contentContainerStyle={{ padding: 16, paddingBottom: bottomPad + 8 }}
         >
-          {assignmentsQuery.isLoading ? (
+          {read.scope !== scope || read.status === 'loading' ? (
             <Text className="mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400">
               Loading...
             </Text>
+          ) : read.status === 'error' ? (
+            <View className="mt-4">
+              <Text className="text-sm text-slate-600 dark:text-slate-300">
+                Unable to verify access. Check your connection and try again.
+              </Text>
+              <Pressable
+                onPress={() => void revalidate()}
+                className="mt-3 rounded-xl bg-[#CC0000] p-3 items-center"
+              >
+                <Text className="font-bold text-white">Try again</Text>
+              </Pressable>
+            </View>
           ) : (
             <View className="mt-4">
               {showNotes && notes.length > 0 ? (
@@ -202,10 +292,8 @@ export default function JobDocumentsScreen() {
                     <DocumentCard
                       key={doc.id}
                       doc={doc}
-                      onPreview={(item) => {
-                        setViewerLoading(true);
-                        setPreviewDoc(item);
-                      }}
+                      onPreview={(item) => void openDocument(item, false)}
+                      onOpen={(item) => void openDocument(item, true)}
                     />
                   ))}
                 </>
@@ -221,7 +309,7 @@ export default function JobDocumentsScreen() {
         </ScrollView>
       </SafeAreaView>
       <Modal
-        visible={Boolean(previewDoc)}
+        visible={Boolean(authorizedPreview)}
         animationType="slide"
         onRequestClose={() => setPreviewDoc(null)}
       >
@@ -235,12 +323,12 @@ export default function JobDocumentsScreen() {
           className="flex-1 bg-slate-100 dark:bg-slate-900"
         >
           <PageHeader
-            title={previewDoc?.title || 'Document'}
+            title={authorizedPreview?.title || 'Document'}
             back={() => setPreviewDoc(null)}
             rightSlot={
-              previewDoc?.url ? (
+              authorizedPreview ? (
                 <Pressable
-                  onPress={() => void Linking.openURL(previewDoc.url)}
+                  onPress={() => void openDocument(authorizedPreview, true)}
                   className="h-10 flex-row items-center gap-1.5 rounded-xl bg-[#CC0000] px-3 active:opacity-90"
                 >
                   <Ionicons name="open-outline" size={16} color="#fff" />
@@ -252,9 +340,9 @@ export default function JobDocumentsScreen() {
             }
           />
           <View className="flex-1 bg-slate-100 dark:bg-slate-900">
-            {previewDoc ? (
+            {authorizedPreview ? (
               <WebView
-                source={{ uri: pdfViewerUrl(previewDoc.url) }}
+                source={{ uri: pdfViewerUrl(authorizedPreview.url) }}
                 startInLoadingState
                 onLoadStart={() => setViewerLoading(true)}
                 onLoadEnd={() => setViewerLoading(false)}

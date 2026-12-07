@@ -13,7 +13,7 @@ import {
 } from './mobile-store-release';
 
 const CHECK_INTERVAL = 15 * 60 * 1_000;
-const DISTRIBUTION_GRACE = 6 * 60 * 60 * 1_000;
+const DISTRIBUTION_GRACE = 2 * 60 * 60 * 1_000;
 
 type StoredPolicy = {
   minimum_version: string | null;

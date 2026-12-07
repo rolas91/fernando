@@ -98,7 +98,7 @@ The backend checks both platforms independently at startup and every 15 minutes.
 iOS requires a release ready for distribution and the matching version visible
 in each configured storefront. Android requires a completed production rollout
 and availability in each configured country. A candidate must still be eligible
-when checked at least six hours after it was first observed. Store errors keep
+when checked at least two hours after it was first observed. Store errors keep
 the last confirmed minimum. The public version endpoint reads the confirmed
 policy from the database without waiting for Apple or Google.
 

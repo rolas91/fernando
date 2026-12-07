@@ -25,7 +25,7 @@ describe('automatic mobile version promotion', () => {
           {
             minimum_version: '1.0.5',
             candidate_version: '1.0.6',
-            candidate_since: new Date(Date.now() - 7 * 60 * 60 * 1_000),
+            candidate_since: new Date(Date.now() - 2 * 60 * 60 * 1_000),
           },
         ])
         .mockResolvedValueOnce([]);

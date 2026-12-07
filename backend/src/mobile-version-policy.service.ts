@@ -13,7 +13,6 @@ import {
 } from './mobile-store-release';
 
 const CHECK_INTERVAL = 15 * 60 * 1_000;
-const DISTRIBUTION_GRACE = 2 * 60 * 60 * 1_000;
 
 type StoredPolicy = {
   minimum_version: string | null;
@@ -97,25 +96,14 @@ export class MobileVersionPolicyService
         try {
           version = await readPublishedVersion(this.config, platform);
         } catch {
-          // Store failures must never overwrite the confirmed minimum.
+          // Preserve the entire stored policy on temporary store failures.
           this.logger.warn(`${platform}: store version could not be verified`);
+          return;
         }
         const minimum = stored?.minimum_version ?? null;
-        const candidate =
-          version && (!minimum || compareVersions(version, minimum) > 0)
-            ? version
-            : null;
-        if (!candidate && !stored?.candidate_version) return;
+        if (!version || (minimum && compareVersions(version, minimum) <= 0))
+          return;
 
-        const now = new Date();
-        const firstSeen =
-          candidate === stored?.candidate_version
-            ? stored?.candidate_since
-            : null;
-        const promote = Boolean(
-          firstSeen &&
-          now.getTime() - firstSeen.getTime() >= DISTRIBUTION_GRACE,
-        );
         await db.query(
           `INSERT INTO mobile_version_policies
              (platform, minimum_version, candidate_version, candidate_since)
@@ -124,15 +112,9 @@ export class MobileVersionPolicyService
            SET minimum_version = EXCLUDED.minimum_version,
                candidate_version = EXCLUDED.candidate_version,
                candidate_since = EXCLUDED.candidate_since`,
-          [
-            platform,
-            promote ? candidate : minimum,
-            promote ? null : candidate,
-            candidate && !promote ? (firstSeen ?? now) : null,
-          ],
+          [platform, version, null, null],
         );
-        if (promote)
-          this.logger.log(`${platform}: enforced minimum ${candidate}`);
+        this.logger.log(`${platform}: enforced minimum ${version}`);
       });
     } catch {
       this.logger.warn(`${platform}: could not persist mobile version policy`);

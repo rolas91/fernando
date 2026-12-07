@@ -97,9 +97,9 @@ committing any changes to Google Play.
 The backend checks both platforms independently at startup and every 15 minutes.
 iOS requires a release ready for distribution and the matching version visible
 in each configured storefront. Android requires a completed production rollout
-and availability in each configured country. A candidate must still be eligible
-when checked at least two hours after it was first observed. Store errors keep
-the last confirmed minimum. The public version endpoint reads the confirmed
+and availability in each configured country. A verified newer version becomes
+the required minimum immediately, without a grace period. Store errors preserve
+the entire stored policy; the next scheduled check retries verification. The public version endpoint reads the confirmed
 policy from the database without waiting for Apple or Google.
 
 Storefront checks cannot confirm install eligibility for every device. Review

@@ -8,15 +8,19 @@ describe('automatic mobile version promotion', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it.each([
-    ['1.0.6', '1.0.6'],
-    [null, '1.0.5'],
-    ['1.0.4', '1.0.5'],
+    ['1.0.6', '1.0.6', '1.0.6'],
+    ['1.0.6', '1.0.6', null],
+    [null, null, '1.0.6'],
+    ['error', null, '1.0.6'],
+    ['1.0.4', null, '1.0.6'],
+    ['1.0.5', null, '1.0.6'],
   ])(
     'preserves or promotes the confirmed minimum for %s',
-    async (published, expected) => {
+    async (published, expected, candidate) => {
       const read = jest.spyOn(store, 'readPublishedVersion');
-      if (published) read.mockResolvedValue(published);
-      else read.mockRejectedValue(new Error('Store unavailable'));
+      if (published === 'error')
+        read.mockRejectedValue(new Error('Store unavailable'));
+      else read.mockResolvedValue(published);
 
       const query = jest
         .fn()
@@ -24,8 +28,8 @@ describe('automatic mobile version promotion', () => {
         .mockResolvedValueOnce([
           {
             minimum_version: '1.0.5',
-            candidate_version: '1.0.6',
-            candidate_since: new Date(Date.now() - 2 * 60 * 60 * 1_000),
+            candidate_version: candidate,
+            candidate_since: candidate ? new Date() : null,
           },
         ])
         .mockResolvedValueOnce([]);
@@ -43,7 +47,12 @@ describe('automatic mobile version promotion', () => {
           refreshPlatform(platform: store.MobilePlatform): Promise<void>;
         }
       ).refreshPlatform('ios');
-      expect(query.mock.calls[2][1]).toEqual(['ios', expected, null, null]);
+      if (expected) {
+        expect(query.mock.calls[2][1]).toEqual(['ios', expected, null, null]);
+      } else {
+        // No write: failures and unverified releases preserve all saved fields.
+        expect(query).toHaveBeenCalledTimes(2);
+      }
     },
   );
 

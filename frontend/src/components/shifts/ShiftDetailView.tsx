@@ -1,5 +1,6 @@
 import TableLoading from '@/components/shared/TableLoading';
 import { documentFileName } from '@/lib/documentFileName';
+import { collectShiftWorkerNotes } from '@/lib/shiftWorkerNotes';
 import { useReferencedMaterials } from '@/hooks/use-referenced-materials';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -443,12 +444,12 @@ export const ShiftDetailView: React.FC<Props> = ({
       source: 'Assignment',
     }));
   const documents = [...generatedDocuments, ...uploadedDocuments];
-  const workerNotes = timesheets.filter(
-    (row) =>
-      row.workOrderId === workOrder.id &&
-      row.shiftId === shift.id &&
-      (row.variant || 'internal') === 'internal' &&
-      row.employeeNote?.trim(),
+  const workerNotes = collectShiftWorkerNotes(
+    workOrder,
+    shift.id,
+    context.formSubmissions,
+    timesheets,
+    context.settings.workOrderPdfBuilder,
   );
 
   const counts: Record<Tab, number | undefined> = {
@@ -896,7 +897,7 @@ export const ShiftDetailView: React.FC<Props> = ({
               Worker Notes
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Employee notes submitted from the app for this shift.
+              Work Order form notes and employee notes submitted from the app for this shift.
             </p>
             {loadingTimesheets ? (
               <TableLoading label="Loading worker notes…" />
@@ -933,6 +934,7 @@ export const ShiftDetailView: React.FC<Props> = ({
                         <span className="text-sm text-slate-600">
                           {row.date}
                         </span>
+                        <span className="text-sm text-slate-600">{row.source}</span>
                       </div>
                       <p className="mt-2 max-w-prose whitespace-pre-wrap break-words text-sm text-slate-700">
                         {row.employeeNote}

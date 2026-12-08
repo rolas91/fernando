@@ -54,7 +54,8 @@ type Tab =
   | 'equipment'
   | 'materials'
   | 'documents'
-  | 'timesheets';
+  | 'timesheets'
+  | 'workerNotes';
 
 type Props = {
   workOrder: WorkOrder;
@@ -71,6 +72,7 @@ const tabLabels: Array<{ id: Tab; label: string }> = [
   { id: 'materials', label: 'Materials' },
   { id: 'documents', label: 'Documents' },
   { id: 'timesheets', label: 'Timesheets' },
+  { id: 'workerNotes', label: 'Worker Notes' },
 ];
 
 const cloneShift = (shift: Shift): Shift => ({
@@ -441,9 +443,18 @@ export const ShiftDetailView: React.FC<Props> = ({
       source: 'Assignment',
     }));
   const documents = [...generatedDocuments, ...uploadedDocuments];
+  const workerNotes = timesheets.filter(
+    (row) =>
+      row.workOrderId === workOrder.id &&
+      row.shiftId === shift.id &&
+      (row.variant || 'internal') === 'internal' &&
+      row.employeeNote?.trim(),
+  );
 
   const counts: Record<Tab, number | undefined> = {
     details: undefined,
+    workerNotes:
+      loadingTimesheets || timesheetError ? undefined : workerNotes.length,
     workers: workerIds.length,
     equipment: visibleProcessedResources.equipment.filter(
       (row) => row.equipmentId,
@@ -879,6 +890,60 @@ export const ShiftDetailView: React.FC<Props> = ({
           />
         ) : null}
         {tab === 'documents' ? <DocumentsTab documents={documents} /> : null}
+        {tab === 'workerNotes' ? (
+          <section aria-label="Worker Notes">
+            <h2 className="text-base font-semibold text-slate-900">
+              Worker Notes
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Employee notes submitted from the app for this shift.
+            </p>
+            {loadingTimesheets ? (
+              <TableLoading label="Loading worker notes…" />
+            ) : timesheetError ? (
+              <div role="alert" className="mt-4 text-sm text-red-700">
+                <p>Could not load worker notes. {timesheetError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadTimesheets()}
+                  className="mt-2 rounded border px-3 py-2 font-medium"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : workerNotes.length === 0 ? (
+              <p className="py-8 text-sm text-slate-600">
+                No worker notes have been submitted for this shift.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-200">
+                {workerNotes.map((row) => {
+                  const worker = context.workers.find(
+                    (item) => item.id === row.workerId,
+                  );
+                  const name = worker
+                    ? `${worker.firstName} ${worker.lastName}`.trim()
+                    : row.workerId;
+                  return (
+                    <li key={row.id} className="py-4 first:pt-0">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <h3 className="break-words text-sm font-semibold text-slate-900">
+                          {name}
+                        </h3>
+                        <span className="text-sm text-slate-600">
+                          {row.date}
+                        </span>
+                      </div>
+                      <p className="mt-2 max-w-prose whitespace-pre-wrap break-words text-sm text-slate-700">
+                        {row.employeeNote}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        ) : null}
         {tab === 'timesheets' ? (
           <TimesheetsTab
             rows={timesheets}

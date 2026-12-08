@@ -545,7 +545,7 @@ const TimesheetsView: React.FC = () => {
                       'Shift Type and Time',
                       'ST Hours',
                       'OT Hours',
-                      'DR Hours',
+                      'DT Hours',
                       'Total Hours',
                       'Gross Pay',
                     ].map((header) => (

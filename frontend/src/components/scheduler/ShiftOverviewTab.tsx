@@ -30,6 +30,7 @@ const fileNameFromUrl = (url: string) => {
 
 const ShiftOverviewTab: React.FC<{
   value: ShiftOverviewValue;
+  assignmentPoint?: AssignmentAddressValue['navigationPoint'];
   availableDocuments?: string[];
   formsSelection?: React.ReactNode;
   disabled?: boolean;
@@ -37,6 +38,7 @@ const ShiftOverviewTab: React.FC<{
   onChange: (value: ShiftOverviewValue) => void;
 }> = ({
   value,
+  assignmentPoint,
   availableDocuments = [],
   formsSelection,
   disabled = false,
@@ -146,6 +148,16 @@ const ShiftOverviewTab: React.FC<{
         </div>
       </div>
       <div>
+        {assignmentPoint &&
+          !value.address.assignmentAddress.trim() &&
+          value.address.latitude == null &&
+          value.address.longitude == null && (
+            <p className="mb-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+              Using assignment pin at {assignmentPoint.crossStreet} (
+              {assignmentPoint.latitude}, {assignmentPoint.longitude}). Enter a
+              shift address to set a different destination.
+            </p>
+          )}
         <AssignmentAddressField
           id="shift-overview-address"
           label="Shift Address"
@@ -155,7 +167,7 @@ const ShiftOverviewTab: React.FC<{
           afterAddressField={
             <div>
               <label className="mb-1 block text-xs font-semibold">
-                Cross Street / Location Details
+                Location details / instructions
               </label>
               <input
                 value={value.crossStreetLocationDetail}
@@ -166,7 +178,7 @@ const ShiftOverviewTab: React.FC<{
                     crossStreetLocationDetail: event.target.value,
                   })
                 }
-                placeholder="e.g. Mission St & 5th St, Northwest Corner"
+                placeholder="e.g. Meet at the northwest corner"
                 className="w-full rounded-lg border px-3 py-2 text-sm"
               />
             </div>

@@ -16,7 +16,9 @@ let callbacks=0;
 for(const name of ['scheduler/SchedulerCalendarView','scheduler/AssignmentDetailSidebar','workorders/WorkOrdersView']) {
  const before=read('fixtures/'+name.split('/').pop()+'-before-document-reads.tsx.txt');
  const after=read('../src/components/'+name+'.tsx');
- assert.deepEqual(after,before,name+' actions and validations');callbacks+=after.length;
+ // The navigation pin travels alongside the existing assignment coordinates.
+ const expected=before.map(callback=>callback.replace(/^( +)latitude: (wo|editWOForm)\.latitude/gm,'$1navigationPoint: $2.navigationPoint,\n$&'));
+ assert.deepEqual(after,expected,name+' actions and validations');callbacks+=after.length;
 }
 const completion = fs.readFileSync(path.join(__dirname,'../src/lib/shiftCompletion.ts'),'utf8');
 const mod={exports:{}};

@@ -1,3 +1,4 @@
+import { shiftPoint, type NavigationPoint } from '../utils/navigation-point';
 import { ShiftCancellationConfirmation } from '../../../entities/shift-cancellation-confirmation.entity';
 import {
   BadRequestException,
@@ -31,6 +32,7 @@ export type ShiftWriteInput = {
   requesterUserId?: string | null;
   address?: string | null;
   crossStreetLocationDetail?: string | null;
+  navigationPoint?: NavigationPoint | null;
   addressLatitude?: number | null;
   addressLongitude?: number | null;
   addressCity?: string | null;
@@ -174,6 +176,7 @@ export class WorkOrderShiftsWriteService {
           address: s.address ?? null,
           crossStreetLocationDetail:
             s.crossStreetLocationDetail?.trim() || null,
+          navigationPoint: s.navigationPoint ?? null,
           addressLatitude: s.addressLatitude ?? null,
           addressLongitude: s.addressLongitude ?? null,
           addressCity: s.addressCity ?? null,
@@ -442,6 +445,7 @@ export class WorkOrderShiftsWriteService {
           typeof raw.createdByUserId === 'string' ? raw.createdByUserId : null,
         requesterUserId:
           typeof raw.requesterUserId === 'string' ? raw.requesterUserId : null,
+        navigationPoint: shiftPoint(raw),
         address: typeof raw.address === 'string' ? raw.address : null,
         crossStreetLocationDetail:
           typeof raw.crossStreetLocationDetail === 'string'

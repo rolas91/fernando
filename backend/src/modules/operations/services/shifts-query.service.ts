@@ -85,6 +85,7 @@ export class ShiftsQueryService {
         requesterUserId: shift.requesterUserId ?? undefined,
         address: shift.address ?? undefined,
         crossStreetLocationDetail: shift.crossStreetLocationDetail ?? undefined,
+        navigationPoint: shift.navigationPoint ?? undefined,
         addressLatitude: shift.addressLatitude,
         addressLongitude: shift.addressLongitude,
         addressCity: shift.addressCity ?? undefined,
@@ -252,6 +253,7 @@ export class ShiftsQueryService {
             address: shift.address ?? undefined,
             crossStreetLocationDetail:
               shift.crossStreetLocationDetail ?? undefined,
+            navigationPoint: shift.navigationPoint ?? undefined,
             addressLatitude: shift.addressLatitude,
             addressLongitude: shift.addressLongitude,
             addressCity: shift.addressCity ?? undefined,

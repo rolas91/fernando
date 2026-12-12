@@ -1,3 +1,4 @@
+import type { NavigationPoint } from '../utils/navigation-point';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -55,6 +56,10 @@ export class BulkCreateShiftsDto {
   @IsOptional() @IsString() createdByUserId?: string;
   @IsOptional() @IsString() requesterUserId?: string;
   @IsOptional() @IsString() address?: string;
+  @IsOptional()
+  @IsObject()
+  navigationPoint?: NavigationPoint | null;
+
   @IsOptional() @IsString() crossStreetLocationDetail?: string;
   @IsOptional() @IsNumber() addressLatitude?: number;
   @IsOptional() @IsNumber() addressLongitude?: number;

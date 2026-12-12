@@ -1,3 +1,4 @@
+import type { NavigationPoint } from '@/lib/navigationPoint';
 import TableLoading from '@/components/shared/TableLoading';
 import DataPagination from '@/components/shared/DataPagination';
 import { useAssignmentChatRead } from '@/hooks/use-assignment-chat-read';
@@ -295,6 +296,7 @@ const WorkOrdersView: React.FC = () => {
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
+    navigationPoint: null as NavigationPoint | null,
     latitude: null as number | null,
     longitude: null as number | null,
     assignmentCity: '',
@@ -642,6 +644,7 @@ const WorkOrdersView: React.FC = () => {
       dispatchNote: wo.dispatchNote || '',
       fileUploads: [...(wo.fileUploads || [])],
       assignmentAddress: wo.assignmentAddress ?? '',
+      navigationPoint: wo.navigationPoint,
       latitude: wo.latitude ?? null,
       longitude: wo.longitude ?? null,
       assignmentCity: wo.assignmentCity ?? '',
@@ -691,6 +694,7 @@ const WorkOrdersView: React.FC = () => {
         dispatchNote: editWOForm.dispatchNote.trim(),
         fileUploads: editWOForm.fileUploads,
         assignmentAddress: editWOForm.assignmentAddress.trim(),
+        navigationPoint: editWOForm.navigationPoint,
         latitude: editWOForm.latitude,
         longitude: editWOForm.longitude,
         assignmentCity: editWOForm.assignmentCity.trim(),
@@ -1761,6 +1765,7 @@ const WorkOrdersView: React.FC = () => {
                 id="wo-edit-assignment-address"
                 value={{
                   assignmentAddress: editWOForm.assignmentAddress,
+                  navigationPoint: editWOForm.navigationPoint,
                   latitude: editWOForm.latitude,
                   longitude: editWOForm.longitude,
                   assignmentCity: editWOForm.assignmentCity,
@@ -1772,6 +1777,7 @@ const WorkOrdersView: React.FC = () => {
                   setEditWOForm((prev) => ({
                     ...prev,
                     assignmentAddress: v.assignmentAddress,
+                    navigationPoint: v.navigationPoint,
                     latitude: v.latitude,
                     longitude: v.longitude,
                     assignmentCity: v.assignmentCity,
@@ -2048,6 +2054,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
+    navigationPoint: null as NavigationPoint | null,
     latitude: null as number | null,
     longitude: null as number | null,
     assignmentCity: '',
@@ -2491,6 +2498,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       dispatchNote: form.dispatchNote.trim(),
       fileUploads: form.fileUploads,
       assignmentAddress: form.assignmentAddress.trim(),
+      navigationPoint: form.navigationPoint,
       latitude: form.latitude,
       longitude: form.longitude,
       assignmentCity: form.assignmentCity.trim(),
@@ -2668,6 +2676,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 id="wo-new-assignment-address"
                 value={{
                   assignmentAddress: form.assignmentAddress,
+                  navigationPoint: form.navigationPoint,
                   latitude: form.latitude,
                   longitude: form.longitude,
                   assignmentCity: form.assignmentCity,
@@ -2679,6 +2688,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   setForm((f) => ({
                     ...f,
                     assignmentAddress: v.assignmentAddress,
+                    navigationPoint: v.navigationPoint,
                     latitude: v.latitude,
                     longitude: v.longitude,
                     assignmentCity: v.assignmentCity,

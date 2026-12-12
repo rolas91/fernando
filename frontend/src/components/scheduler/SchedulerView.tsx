@@ -1,3 +1,4 @@
+import type { NavigationPoint } from '@/lib/navigationPoint';
 import TableLoading from '@/components/shared/TableLoading';
 import { useDeferredAppData } from '@/hooks/use-deferred-app-data';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
@@ -341,6 +342,7 @@ const SchedulerView: React.FC = () => {
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
+    navigationPoint: null as NavigationPoint | null,
     latitude: null as number | null,
     longitude: null as number | null,
     assignmentCity: '',
@@ -602,6 +604,7 @@ const SchedulerView: React.FC = () => {
       dispatchNote: wo.dispatchNote || '',
       fileUploads: [...(wo.fileUploads || [])],
       assignmentAddress: wo.assignmentAddress ?? '',
+      navigationPoint: wo.navigationPoint,
       latitude: wo.latitude ?? null,
       longitude: wo.longitude ?? null,
       assignmentCity: wo.assignmentCity ?? '',
@@ -664,6 +667,7 @@ const SchedulerView: React.FC = () => {
       dispatchNote: editWOForm.dispatchNote.trim(),
       fileUploads: editWOForm.fileUploads,
       assignmentAddress: editWOForm.assignmentAddress.trim(),
+      navigationPoint: editWOForm.navigationPoint,
       latitude: editWOForm.latitude,
       longitude: editWOForm.longitude,
       assignmentCity: editWOForm.assignmentCity.trim(),
@@ -837,6 +841,7 @@ const SchedulerView: React.FC = () => {
         contactEmail: wo.contactEmail,
         contactPhoneNumber: wo.contactPhoneNumber,
         assignmentAddress: wo.assignmentAddress ?? '',
+        navigationPoint: wo.navigationPoint,
         latitude: wo.latitude ?? null,
         longitude: wo.longitude ?? null,
         assignmentCity: wo.assignmentCity ?? '',
@@ -3064,6 +3069,7 @@ const SchedulerView: React.FC = () => {
                 id="sched-edit-assignment-address"
                 value={{
                   assignmentAddress: editWOForm.assignmentAddress,
+                  navigationPoint: editWOForm.navigationPoint,
                   latitude: editWOForm.latitude,
                   longitude: editWOForm.longitude,
                   assignmentCity: editWOForm.assignmentCity,
@@ -3075,6 +3081,7 @@ const SchedulerView: React.FC = () => {
                   setEditWOForm((prev) => ({
                     ...prev,
                     assignmentAddress: v.assignmentAddress,
+                    navigationPoint: v.navigationPoint,
                     latitude: v.latitude,
                     longitude: v.longitude,
                     assignmentCity: v.assignmentCity,
@@ -3307,8 +3314,9 @@ const EditShiftModal: React.FC<{
   );
   const [workOrderTypes] = useState<string[]>(shift?.workOrderTypes || []);
   const [shiftNotes, setShiftNotes] = useState(shift?.notes || '');
-  const [shiftAddressValue, setShiftAddressValue] = useState(() => ({
+  const [shiftAddressValue, setShiftAddressValue] = useState<ReturnType<typeof emptyShiftAddress>>(() => ({
     ...emptyShiftAddress(shift?.address || ''),
+    navigationPoint: shift?.navigationPoint,
     latitude: shift?.addressLatitude ?? null,
     longitude: shift?.addressLongitude ?? null,
     assignmentCity: shift?.addressCity || '',
@@ -3413,6 +3421,7 @@ const EditShiftModal: React.FC<{
           requesterUserId: null,
           address: shiftAddress || undefined,
           crossStreetLocationDetail: crossStreetLocationDetail || undefined,
+          navigationPoint: shiftAddressValue.navigationPoint,
           addressLatitude: shiftAddressValue.latitude,
           addressLongitude: shiftAddressValue.longitude,
           addressCity: shiftAddressValue.assignmentCity,
@@ -3565,6 +3574,7 @@ const EditShiftModal: React.FC<{
               />
             </div>
             <ShiftOverviewTab
+              assignmentPoint={wo?.navigationPoint}
               formsSelection={
                 <ShiftFormTemplatesPicker
                   idAttr="scheduler-edit-shift-form-templates"
@@ -4503,6 +4513,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
+    navigationPoint: null as NavigationPoint | null,
     latitude: null as number | null,
     longitude: null as number | null,
     assignmentCity: '',
@@ -4908,6 +4919,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       dispatchNote: form.dispatchNote.trim(),
       fileUploads: form.fileUploads,
       assignmentAddress: form.assignmentAddress.trim(),
+      navigationPoint: form.navigationPoint,
       latitude: form.latitude,
       longitude: form.longitude,
       assignmentCity: form.assignmentCity.trim(),
@@ -5130,6 +5142,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 id="sched-new-assignment-address"
                 value={{
                   assignmentAddress: form.assignmentAddress,
+                  navigationPoint: form.navigationPoint,
                   latitude: form.latitude,
                   longitude: form.longitude,
                   assignmentCity: form.assignmentCity,
@@ -5141,6 +5154,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   setForm((f) => ({
                     ...f,
                     assignmentAddress: v.assignmentAddress,
+                    navigationPoint: v.navigationPoint,
                     latitude: v.latitude,
                     longitude: v.longitude,
                     assignmentCity: v.assignmentCity,

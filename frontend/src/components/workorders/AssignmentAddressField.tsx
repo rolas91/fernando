@@ -1,9 +1,12 @@
+import { CrossStreetNavigation } from './CrossStreetNavigation';
+import type { NavigationPoint } from '@/lib/navigationPoint';
 import React from 'react';
 import { DEFAULT_ASSIGNMENT_COUNTRY } from '@/lib/googlePlaceAddress';
 import PlacesStructuredAddressField from '@/components/shared/PlacesStructuredAddressField';
 import type { StructuredAddressFields } from '@/lib/structuredAddress';
 
 export interface AssignmentAddressValue {
+  navigationPoint?: NavigationPoint | null;
   assignmentAddress: string;
   latitude: number | null;
   longitude: number | null;
@@ -56,12 +59,24 @@ export const AssignmentAddressField: React.FC<AssignmentAddressFieldProps> = ({
   disabled,
   afterAddressField,
 }) => (
-  <PlacesStructuredAddressField
-    id={id}
-    label={label}
-    value={toStructured(value)}
-    onChange={(next) => onChange(fromStructured(next))}
-    disabled={disabled}
-    afterAddressField={afterAddressField}
-  />
+  <>
+    <PlacesStructuredAddressField
+      id={id}
+      label={label}
+      value={toStructured(value)}
+      onChange={(next) =>
+        onChange({
+          ...fromStructured(next),
+          navigationPoint: value.navigationPoint,
+        })
+      }
+      disabled={disabled}
+      afterAddressField={afterAddressField}
+    />
+    <CrossStreetNavigation
+      address={value}
+      disabled={disabled}
+      onChange={(navigationPoint) => onChange({ ...value, navigationPoint })}
+    />
+  </>
 );

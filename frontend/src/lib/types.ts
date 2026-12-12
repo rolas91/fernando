@@ -1,3 +1,4 @@
+import type { NavigationPoint } from './navigationPoint';
 export type UserRole = 'admin' | 'manager' | 'scheduler' | 'viewer';
 
 export interface UserProfile {
@@ -225,6 +226,7 @@ export interface WorkOrder {
   contactEmail?: string;
   contactPhoneNumber?: string;
 
+  navigationPoint?: NavigationPoint | null;
   assignmentAddress?: string;
   latitude?: number | null;
   longitude?: number | null;
@@ -366,6 +368,7 @@ export interface Shift {
   requesterUserId?: string | null;
   address?: string;
   crossStreetLocationDetail?: string;
+  navigationPoint?: NavigationPoint | null;
   addressLatitude?: number | null;
   addressLongitude?: number | null;
   addressCity?: string;

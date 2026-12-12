@@ -17,6 +17,7 @@ function loadTs(relative, mocks) {
 const sockets = [];
 let expired = 0;
 const db = loadTs('lib/db.ts', {
+  './navigationPoint': loadTs('lib/navigationPoint.ts', {}),
   './googlePlaceAddress': { DEFAULT_ASSIGNMENT_COUNTRY: 'USA' },
   './authErrors': { AUTH_MESSAGES: { network: 'network', server: 'server', sessionExpired: 'expired', tooManyAttempts: 'rate' }, announceSessionExpired: () => expired++ },
   'socket.io-client': { io: () => {

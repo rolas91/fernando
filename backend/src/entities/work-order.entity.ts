@@ -1,3 +1,4 @@
+import type { NavigationPoint } from '../modules/operations/utils/navigation-point';
 import {
   Column,
   CreateDateColumn,
@@ -9,6 +10,9 @@ import {
 
 @Entity('work_orders')
 export class WorkOrder {
+  @Column({name:'navigation_point',type:'jsonb',nullable:true})
+  navigationPoint?: NavigationPoint | null;
+
   @PrimaryColumn({ type: 'varchar', length: 64 })
   id: string;
 

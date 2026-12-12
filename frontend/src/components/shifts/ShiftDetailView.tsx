@@ -1,3 +1,5 @@
+import { CrossStreetNavigation } from '@/components/workorders/CrossStreetNavigation';
+import { shiftNavigationAddress } from '@/lib/navigationPoint';
 import TableLoading from '@/components/shared/TableLoading';
 import { documentFileName } from '@/lib/documentFileName';
 import { collectShiftWorkerNotes } from '@/lib/shiftWorkerNotes';
@@ -1067,7 +1069,10 @@ const DetailsTab = ({
       {field('requesterPhone', 'Requester phone')}
       {field('requesterEmail', 'Requester email')}
       {field('address', 'Location')}
-      {field('crossStreetLocationDetail', 'Cross street / detail')}
+      {field('crossStreetLocationDetail', 'Location details')}
+      {(editing || shift.navigationPoint) && <div className="md:col-span-2 xl:col-span-3">
+        <CrossStreetNavigation address={shiftNavigationAddress(shift)} disabled={!editing} onChange={(navigationPoint) => onChange({ ...shift, navigationPoint })} />
+      </div>}
       <div className="md:col-span-2 xl:col-span-3">
         <ShiftFormTemplatesPicker
           idAttr="shift-detail-form-templates"

@@ -1,4 +1,6 @@
+import type { NavigationPoint } from '../utils/navigation-point';
 import {
+  IsObject,
   IsArray,
   IsNumber,
   IsOptional,
@@ -8,6 +10,10 @@ import {
 import { Type } from 'class-transformer';
 
 export class CreateWorkOrderDto {
+  @IsOptional()
+  @IsObject()
+  navigationPoint?: NavigationPoint | null;
+
   @IsString()
   id: string;
 

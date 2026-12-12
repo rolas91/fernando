@@ -1,3 +1,4 @@
+import { checkNavigation, shiftNavigationAddress, type NavigationPoint } from './navigationPoint';
 import type { ShiftsFilters,ShiftsPage,ShiftsMetrics,ShiftReadDetail } from './shiftsReads';
 import type { DashboardReadData, OperationsReadData, OperationsExportData } from './summaryReads';
 import type { ProjectCalendarData, ProjectDetailData } from './projectViews';
@@ -837,6 +838,7 @@ function workOrderCreatePayload(wo: WorkOrder): Record<string, unknown> {
   if (wo.contactEmail !== undefined) body.contactEmail = wo.contactEmail ?? '';
   if (wo.contactPhoneNumber !== undefined)
     body.contactPhoneNumber = wo.contactPhoneNumber ?? '';
+  if (wo.navigationPoint) body.navigationPoint = wo.navigationPoint;
   if (wo.assignmentAddress !== undefined)
     body.assignmentAddress = (wo.assignmentAddress ?? '').trim();
   if (wo.latitude !== undefined && wo.latitude !== null)
@@ -874,6 +876,7 @@ const WORK_ORDER_PATCH_KEYS = [
   'requesterName',
   'contactEmail',
   'contactPhoneNumber',
+  'navigationPoint',
   'assignmentAddress',
   'latitude',
   'longitude',
@@ -899,6 +902,8 @@ function workOrderPatchPayload(
 }
 
 export async function dbAddWorkOrder(wo: WorkOrder) {
+  checkNavigation(wo);
+  wo.shifts?.forEach((s) => checkNavigation(shiftNavigationAddress(s)));
   return request<WorkOrder>('/work-orders', {
     method: 'POST',
     body: JSON.stringify(workOrderCreatePayload(wo)),
@@ -909,6 +914,8 @@ export async function dbUpdateWorkOrder(
   id: string,
   updates: Partial<WorkOrder> & { changedShiftIds?: string[] },
 ): Promise<WorkOrder | undefined> {
+  if (updates.navigationPoint) checkNavigation(updates);
+  updates.shifts?.forEach((s) => checkNavigation(shiftNavigationAddress(s)));
   const patch = workOrderPatchPayload(updates);
   if (updates.changedShiftIds !== undefined) patch.changedShiftIds = updates.changedShiftIds;
   if (Object.keys(patch).length === 0) return undefined;
@@ -923,6 +930,7 @@ export async function dbUpdateWorkOrderShiftDetail(
   shiftId: string,
   shift: Shift,
 ): Promise<WorkOrder> {
+  checkNavigation(shiftNavigationAddress(shift));
   return request<WorkOrder>(
     `/work-orders/${encodeURIComponent(workOrderId)}/shifts/${encodeURIComponent(shiftId)}/detail`,
     {
@@ -972,6 +980,7 @@ export type BulkCreateShiftsPayload = {
   requesterUserId?: string;
   address?: string;
   crossStreetLocationDetail?: string;
+  navigationPoint?: NavigationPoint | null;
   addressLatitude?: number | null;
   addressLongitude?: number | null;
   addressCity?: string;
@@ -1007,6 +1016,7 @@ export async function dbBulkCreateShifts(
   created: WorkOrder['shifts'];
   skipped: string[];
 }> {
+  checkNavigation(shiftNavigationAddress(payload));
   return request(`/work-orders/${workOrderId}/shifts/bulk-create`, {
     method: 'POST',
     body: JSON.stringify({

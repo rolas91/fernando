@@ -42,7 +42,7 @@ const options = load('lib/assignmentPaging.ts', { './db': mockDb, './appDataQuer
 const signal = new AbortController().signal;
 const small = options.assignmentPageOptions('user', { from: '2026-11-02' }, 1, 10), large = options.assignmentPageOptions('user', { from: '2026-11-02' }, 1, 50);
 assert.notDeepEqual(small.queryKey, large.queryKey); assert.equal(large.queryFn({ signal })[3], 50);
-const db = load('lib/db.ts', { './googlePlaceAddress': { DEFAULT_ASSIGNMENT_COUNTRY: 'USA' }, './authErrors': { AUTH_MESSAGES: {}, announceSessionExpired() {} }, 'socket.io-client': { io() {} } });
+const db = load('lib/db.ts', { './navigationPoint': load('lib/navigationPoint.ts', {}), './googlePlaceAddress': { DEFAULT_ASSIGNMENT_COUNTRY: 'USA' }, './authErrors': { AUTH_MESSAGES: {}, announceSessionExpired() {} }, 'socket.io-client': { io() {} } });
 global.localStorage = { getItem: () => 'test-token' };
 (async () => {
   const calls = [];

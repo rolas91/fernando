@@ -1,3 +1,4 @@
+import { confirmedPoint, mobileDestination, prepareShiftPoints } from '../utils/navigation-point';
 import {
   normalizeWorkOrderListRange,
   type WorkOrderListRange,
@@ -1571,14 +1572,7 @@ This is an automated notification from DR Traffic Control.`;
             typeof record.crossStreetLocationDetail === 'string'
               ? record.crossStreetLocationDetail
               : '',
-          latitude:
-            typeof record.addressLatitude === 'number'
-              ? record.addressLatitude
-              : (workOrder.latitude ?? project?.latitude ?? undefined),
-          longitude:
-            typeof record.addressLongitude === 'number'
-              ? record.addressLongitude
-              : (workOrder.longitude ?? project?.longitude ?? undefined),
+          ...mobileDestination(record, workOrder, project),
           confirmationStatus:
             confirmation?.status === 'confirmed' ||
             confirmation?.status === 'declined'
@@ -2316,6 +2310,8 @@ This is an automated notification from DR Traffic Control.`;
     );
 
     const shifts = normalizeWorkOrderShifts(dto.shifts);
+    prepareShiftPoints(shifts);
+    if (dto.navigationPoint) dto.navigationPoint = confirmedPoint(dto);
     this.assertWorkOrderDelegationChangesAllowed(actor, [], shifts);
     assertShiftsWithinAssignmentDateRange(dto.startDate, dto.endDate, shifts);
     await this.assertAssignedWorkersMeetRoleCertifications(shifts);
@@ -2388,6 +2384,7 @@ This is an automated notification from DR Traffic Control.`;
         id,
         completedShiftKeys,
       );
+      prepareShiftPoints(dto.shifts, previousShiftsSnapshot);
       this.assertPmApprovedShiftsUnchanged(previousShiftsSnapshot, dto.shifts);
       this.assertCompletedShiftsUnchanged(
         id,
@@ -2400,6 +2397,7 @@ This is an automated notification from DR Traffic Control.`;
 
     const { changedShiftIds: _changedShiftIds, ...updates } = dto;
     Object.assign(workOrder, updates);
+    if (workOrder.navigationPoint) workOrder.navigationPoint = confirmedPoint(workOrder);
     if (dto.shifts !== undefined) {
       workOrder.shifts = invalidateConfirmationsForChangedShiftDates(
         dto.shifts,
@@ -2593,6 +2591,7 @@ This is an automated notification from DR Traffic Control.`;
       uniqueDates.map((date) => ({ date })),
     );
 
+    if (payload.navigationPoint) prepareShiftPoints([{ ...payload }]);
     const existingShifts = Array.isArray(workOrder.shifts)
       ? workOrder.shifts
       : [];
@@ -2621,6 +2620,7 @@ This is an automated notification from DR Traffic Control.`;
         requesterUserId: payload.requesterUserId,
         address: payload.address,
         crossStreetLocationDetail: payload.crossStreetLocationDetail,
+        navigationPoint: payload.navigationPoint,
         addressLatitude: payload.addressLatitude,
         addressLongitude: payload.addressLongitude,
         addressCity: payload.addressCity,

@@ -231,6 +231,8 @@ export class SpacesStorageService {
   async deletePublicFileByUrl(url: string) {
     this.assertConfigured();
     const key = this.extractObjectKey(url);
+    // Project files can still be referenced by existing assignments after unlinking.
+    if (key.includes('/work-orders/project-documents/')) return { success: true };
     await this.deleteObject(key);
     return { success: true };
   }

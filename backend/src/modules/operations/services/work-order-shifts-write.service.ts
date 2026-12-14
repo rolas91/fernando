@@ -208,8 +208,9 @@ export class WorkOrderShiftsWriteService {
       const roleRows: any[] = [];
       const workerRows: any[] = [];
       for (const s of shifts) {
-        for (const r of s.roles) {
+        for (const [roleIndex, r] of s.roles.entries()) {
           roleRows.push({
+            displayOrder: roleIndex,
             id: r.id,
             shiftId: s.id,
             roleName: r.roleName,
@@ -218,8 +219,9 @@ export class WorkOrderShiftsWriteService {
             requiredCertificationIds: [...(r.requiredCertificationIds ?? [])],
             requiredSkillIds: [...(r.requiredSkillIds ?? [])],
           });
-          for (const w of r.assignedWorkers) {
+          for (const [workerIndex, w] of r.assignedWorkers.entries()) {
             workerRows.push({
+              displayOrder: workerIndex,
               roleId: r.id,
               workerId: w.workerId,
               confirmationStatus: w.status ?? 'pending',

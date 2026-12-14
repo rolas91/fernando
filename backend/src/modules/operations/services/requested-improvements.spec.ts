@@ -319,6 +319,16 @@ describe('requested improvements', () => {
     });
     return service;
   }
+  it('refuses a stale PDF before reading or sending the attachment', async () => {
+    const service = emailService();
+    service.formSubmissionsRepo.findOne.mockResolvedValue({
+      id: 'sub', templateId: 't', pdfUrl: 'previous.pdf', pdfDirtyToken: 'revision',
+    });
+    await expect(service.emailWorkOrderPdf('w', 'sub', 'client@example.com'))
+      .rejects.toThrow('outdated');
+    expect(service.readGeneratedPdf).not.toHaveBeenCalled();
+    expect(service.integrations.sendEmailWithAttachment).not.toHaveBeenCalled();
+  });
   it('sends only the confirmed project client and scoped submitted PDF', async () => {
     const service = emailService();
     await expect(

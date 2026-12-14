@@ -1,3 +1,4 @@
+import { WorkOrderPdfWarning } from '@/components/work-order-pdf-warning';
 import { useNativeTheme } from '@/hooks/use-native-theme';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, {
@@ -42,6 +43,7 @@ import { PageHeader } from '@/components/page-header';
 import { useAuth } from '@/contexts/auth-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import {
+  type FormSubmission,
   createFormSubmission,
   fetchCompanySettings,
   fetchFormContextPreview,
@@ -3290,7 +3292,9 @@ export default function WorkOrderFormScreen() {
     shiftSubmissions,
   ]);
 
+  const [pendingPdf, setPendingPdf] = useState<FormSubmission | null>(null);
   const submitMutation = useMutation({
+    onMutate: () => shiftSubmissions,
     mutationFn: (status: 'draft' | 'submitted') => {
       if (!canSubmitForms) throw new Error('Your role cannot submit forms.');
       if (!token || !selectedTemplate)
@@ -3309,7 +3313,7 @@ export default function WorkOrderFormScreen() {
         ? updateFormSubmission({ ...payload, id: existingSubmission.id })
         : createFormSubmission(payload);
     },
-    onSuccess: async (_, status) => {
+    onSuccess: async (saved, status, previous) => {
       await queryClient.invalidateQueries({
         queryKey: ['mobile-form-submissions'],
       });
@@ -3329,6 +3333,21 @@ export default function WorkOrderFormScreen() {
       await queryClient.invalidateQueries({
         queryKey: ['mobile-notification-assignments'],
       });
+      if (selectedCategory === 'timesheet' || selectedCategory === 'workorder') {
+        const current = previous ?? [];
+        const refreshed = queryClient.getQueryData<FormSubmission[]>([
+          'mobile-form-submissions', token, resolvedWorkOrderId, resolvedShiftId, timesheetScope,
+        ]);
+        const changed = refreshed?.find(row => row.shiftId === resolvedShiftId &&
+          row.pdfUrl && row.pdfDirtyToken &&
+          row.pdfDirtyToken !== current.find(old => old.id === row.id)?.pdfDirtyToken);
+        const pending = saved.pdfDirtyToken ? saved : changed;
+        if (pending) {
+          setDirty(false);
+          setPendingPdf(pending);
+          return;
+        }
+      }
       Alert.alert(
         status === 'draft'
           ? 'Draft saved'
@@ -3468,6 +3487,12 @@ export default function WorkOrderFormScreen() {
       className="flex-1 bg-[#eef3fb] dark:bg-[#0f172a]"
     >
       <StatusBar style="light" backgroundColor="#1c2e4a" translucent={false} />
+      {pendingPdf && token && (
+        <WorkOrderPdfWarning submission={pendingPdf} token={token}
+          allowed={hasPermission('mobile.work-orders.submit') || hasPermission('form-submissions.write') ||
+            Boolean(previewQuery.data?.canManageWorkOrder)}
+          onClose={() => { setPendingPdf(null); router.back(); }} />
+      )}
       <PageHeader
         title={selectedTemplate?.name ?? 'Work Order Form'}
         subtitle="Assignment Form"
@@ -3522,8 +3547,7 @@ export default function WorkOrderFormScreen() {
                 Editing submitted Work Order
               </Text>
               <Text className="mt-1 text-xs leading-5 text-amber-700 dark:text-[#fcd34d]">
-                Changes update this same submission, including its timesheets
-                and PDF. Tap Resubmit when you are done.
+                Tap Resubmit to save changes. If the client timesheet changes, confirm the PDF update separately.
               </Text>
             </View>
           ) : formCompleted && canEditCompletedWorkOrder ? (

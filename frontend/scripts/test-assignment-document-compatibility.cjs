@@ -18,6 +18,7 @@ for(const name of ['scheduler/SchedulerCalendarView','scheduler/AssignmentDetail
  const after=read('../src/components/'+name+'.tsx');
  // The navigation pin travels alongside the existing assignment coordinates.
  const expected=before.map(callback=>callback
+   .replace('const activeShiftTemplate = activeWorkerRoleNames[0];', 'const activeShiftTemplate = defaultAssignmentRole(activeWorkerRoleNames);')
    .replace(/^( +)latitude: (wo|editWOForm)\.latitude/gm,'$1navigationPoint: $2.navigationPoint,\n$&')
    // Notifications now include the complete intersection and meeting instructions.
    .replaceAll("location: (shift.address || '').trim(),", "location: notificationLocation(shift, wo),"));

@@ -33,12 +33,14 @@ export class ShiftsQueryService {
       .createQueryBuilder('role')
       .innerJoin('work_order_shifts', 'shift', 'shift.id = role.shift_id')
       .where('shift.work_order_id = :workOrderId', { workOrderId })
-      .orderBy('role.id', 'ASC')
+      .orderBy('role.displayOrder', 'ASC', 'NULLS LAST')
+      .addOrderBy('role.id', 'ASC')
       .getMany();
 
     const workerRows = await this.workerAssignmentsRepo
       .createQueryBuilder('w')
       .innerJoin('work_order_shift_roles', 'role', 'role.id = w.role_id')
+      .orderBy('w.displayOrder', 'ASC', 'NULLS LAST')
       .innerJoin('work_order_shifts', 'shift', 'shift.id = role.shift_id')
       .where('shift.work_order_id = :workOrderId', { workOrderId })
       .getMany();
@@ -181,10 +183,12 @@ export class ShiftsQueryService {
       .createQueryBuilder('role')
       .innerJoin('work_order_shifts', 'shift', 'shift.id = role.shift_id')
       .where('shift.work_order_id IN (:...workOrderIds)', { workOrderIds })
-      .orderBy('role.id', 'ASC');
+      .orderBy('role.displayOrder', 'ASC', 'NULLS LAST')
+      .addOrderBy('role.id', 'ASC');
     const workerQuery = this.workerAssignmentsRepo
       .createQueryBuilder('w')
       .innerJoin('work_order_shift_roles', 'role', 'role.id = w.role_id')
+      .orderBy('w.displayOrder', 'ASC', 'NULLS LAST')
       .innerJoin('work_order_shifts', 'shift', 'shift.id = role.shift_id')
       .where('shift.work_order_id IN (:...workOrderIds)', { workOrderIds });
     if (range) {

@@ -13,6 +13,28 @@ describe('WorkOrderShiftsWriteService role identifier validation', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
+  it('stores position and worker order independently of duplicate IDs', async () => {
+    const repo = { find: jest.fn().mockResolvedValue([]), insert: jest.fn() };
+    dataSource.transaction.mockImplementationOnce((save) =>
+      save({ getRepository: () => repo }),
+    );
+    await service.replaceShiftsForWorkOrder('wo', [{
+      id: 'copy', shiftName: 'Copy', date: '2026-12-14',
+      startTime: '08:00', endTime: '16:00',
+      roles: [
+        { id: 'z', roleName: 'Lead', requiredCount: 2,
+          assignedWorkers: [{ workerId: 'w2' }, { workerId: 'w1' }] },
+        { id: 'a', roleName: 'Flagger', requiredCount: 1, assignedWorkers: [] },
+      ],
+    }]);
+    expect(repo.insert.mock.calls[1][0]).toMatchObject([
+      { id: 'z', displayOrder: 0 }, { id: 'a', displayOrder: 1 },
+    ]);
+    expect(repo.insert.mock.calls[2][0]).toMatchObject([
+      { workerId: 'w2', displayOrder: 0 }, { workerId: 'w1', displayOrder: 1 },
+    ]);
+  });
+
   it('rejects duplicate role identifiers before opening a transaction', async () => {
     const shift: ShiftWriteInput = {
       id: 'shift-1',

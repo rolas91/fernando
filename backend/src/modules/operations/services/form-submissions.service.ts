@@ -12,7 +12,7 @@ import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { basename, resolve, sep } from 'path';
 import { deflateSync, inflateSync } from 'zlib';
 import { StandardFontEmbedder } from 'pdf-lib';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { FormSubmission } from '../../../entities/form-submission.entity';
 import { FormTemplate } from '../../../entities/form-template.entity';
 import { Incident } from '../../../entities/incident.entity';
@@ -1993,7 +1993,7 @@ export function buildWorkOrderPdf(
     });
   top -= 16.5;
 
-  const workPercentages = [32.1, 5.8, 6.8, 5.5, 5.3, 5.3, 7.6, 25.7, 5.9];
+  const workPercentages = [32.1, 5.8, 6.8, 5.5, 5.3, 5.3, 5.9, 7.6, 25.7];
   const workCols = workPercentages.map(
     (percentage) => (width * percentage) / 100,
   );
@@ -2009,10 +2009,10 @@ export function buildWorkOrderPdf(
     .slice(0, 3)
     .reduce((sum, value) => sum + value, 0);
   const hoursWidth = workCols
-    .slice(3, 6)
+    .slice(3, 7)
     .reduce((sum, value) => sum + value, 0);
   const equipmentWidth = workCols
-    .slice(6)
+    .slice(7)
     .reduce((sum, value) => sum + value, 0);
   ops.push(
     pdfFillRect(left, top - sectionHeight, laborWidth, sectionHeight, accent),
@@ -2088,6 +2088,7 @@ export function buildWorkOrderPdf(
     showLabor ? pdfBuilderLabel(builderConfig, 'regularHours', 'REG') : '',
     showLabor ? pdfBuilderLabel(builderConfig, 'overtimeHours', 'OT') : '',
     showLabor ? pdfBuilderLabel(builderConfig, 'doubleTimeHours', 'DT') : '',
+    showLabor ? pdfBuilderLabel(builderConfig, 'equipmentHours', 'HRS') : '',
     showEquipment
       ? pdfBuilderLabel(builderConfig, 'equipmentId', 'EQUIP ID')
       : '',
@@ -2097,9 +2098,6 @@ export function buildWorkOrderPdf(
           'equipmentDescription',
           'EQUIP DESCRIPTION',
         )
-      : '',
-    showEquipment
-      ? pdfBuilderLabel(builderConfig, 'equipmentHours', 'HRS')
       : '',
   ];
   const columnHeight = 12.75;
@@ -2119,13 +2117,28 @@ export function buildWorkOrderPdf(
   });
   top -= columnHeight;
 
+  const totalHours = (worker: WorkOrderPdfWorker) =>
+    Number(worker.regularHours || 0) +
+    Number(worker.overtimeHours || 0) +
+    Number(worker.doubleTimeHours || 0);
+  const hoursText = (worker: WorkOrderPdfWorker) => {
+    const total = totalHours(worker);
+    if (total <= 0) return '';
+    return Number.isInteger(total) ? String(total) : total.toFixed(2);
+  };
+  // Sort copies before pagination. Footer signatures use the original crew order.
+  const workers = [...context.workers].sort((a, b) => totalHours(b) - totalHours(a));
+  const byId = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  const equipmentRows = [...context.equipment].sort((a, b) =>
+    byId.compare(a.identifier, b.identifier),
+  );
   const rowCount = builderConfig?.layout?.workerRows ?? 7;
   const workerBlockHeight = 157.5 / rowCount;
   const workerSubRowHeight = workerBlockHeight / 2;
   for (let index = 0; index < rowCount; index += 1) {
-    const worker = context.workers[index];
-    const equipmentTop = context.equipment[index * 2];
-    const equipmentBottom = context.equipment[index * 2 + 1];
+    const worker = workers[index];
+    const equipmentTop = equipmentRows[index * 2];
+    const equipmentBottom = equipmentRows[index * 2 + 1];
     const firstColumnSplit = workCols[0] * 0.821;
     const breakAreaX = workXs[1];
     const breakAreaWidth = workCols[1] + workCols[2];
@@ -2356,7 +2369,7 @@ export function buildWorkOrderPdf(
       ops.push(
         pdfText(
           fitText(equipment.identifier, 11),
-          workXs[6] + 2,
+          workXs[7] + 2,
           baseline,
           5.2,
         ),
@@ -2364,10 +2377,10 @@ export function buildWorkOrderPdf(
       ops.push(
         cellText(
           equipment.description,
-          workXs[7] + 2,
+          workXs[8] + 2,
           baseline,
           5.2,
-          workCols[7] - 4,
+          workCols[8] - 4,
         ),
       );
     };
@@ -2377,22 +2390,7 @@ export function buildWorkOrderPdf(
     }
 
     if (showLabor && worker) {
-      const totalHours =
-        Number(worker.regularHours || 0) +
-        Number(worker.overtimeHours || 0) +
-        Number(worker.doubleTimeHours || 0);
-      if (totalHours > 0) {
-        ops.push(
-          pdfText(
-            Number.isInteger(totalHours)
-              ? String(totalHours)
-              : totalHours.toFixed(2),
-            workXs[8] + 4,
-            personBaseline,
-            5.5,
-          ),
-        );
-      }
+      ops.push(pdfText(hoursText(worker), workXs[6] + 4, personBaseline, 5.5));
     }
   }
 
@@ -2644,8 +2642,8 @@ export function buildWorkOrderPdf(
   };
 
   if (showLabor || showEquipment) {
-    const remainingWorkers = context.workers.slice(rowCount);
-    const remainingEquipment = context.equipment.slice(rowCount * 2);
+    const remainingWorkers = workers.slice(rowCount);
+    const remainingEquipment = equipmentRows.slice(rowCount * 2);
     const totalContinuationRows = Math.max(
       remainingWorkers.length,
       Math.ceil(remainingEquipment.length / 2),
@@ -2667,9 +2665,10 @@ export function buildWorkOrderPdf(
         pdfBuilderLabel(builderConfig, 'regularHours', 'REG'),
         pdfBuilderLabel(builderConfig, 'overtimeHours', 'OT'),
         pdfBuilderLabel(builderConfig, 'doubleTimeHours', 'DT'),
+        pdfBuilderLabel(builderConfig, 'equipmentHours', 'HRS'),
         pdfBuilderLabel(builderConfig, 'equipment', 'EQUIPMENT'),
       ];
-      const widths = [150, 100, 48, 48, 35, 35, 35, 125];
+      const widths = [135, 90, 48, 48, 32, 32, 32, 34, 125];
       const xs: number[] = [];
       let currentX = left;
       widths.forEach((columnWidth) => {
@@ -2746,6 +2745,7 @@ export function buildWorkOrderPdf(
               6,
             ),
           );
+          pageOps.push(pdfText(hoursText(worker), xs[7] + 4, rowTop - 20, 6));
           if (worker.signature) {
             drawSignature(
               pageOps,
@@ -2765,15 +2765,15 @@ export function buildWorkOrderPdf(
           equipmentLines.forEach((item, lineIndex) => {
             const lineY = rowTop - 11 - lineIndex * 22;
             pageOps.push(
-              cellText(item.identifier, xs[7] + 3, lineY, 5.2, widths[7] - 6),
+              cellText(item.identifier, xs[8] + 3, lineY, 5.2, widths[8] - 6),
             );
             pageOps.push(
               cellText(
                 item.description,
-                xs[7] + 3,
+                xs[8] + 3,
                 lineY - 8,
                 5,
-                widths[7] - 6,
+                widths[8] - 6,
               ),
             );
           });
@@ -3155,6 +3155,7 @@ export class FormSubmissionsService {
               'submission.submittedAt',
               'submission.status',
               'submission.pdfUrl',
+              'submission.pdfDirtyToken',
               'submission.workOrderNumber',
               'submission.createdAt',
               'submission.updatedAt',
@@ -3276,6 +3277,7 @@ export class FormSubmissionsService {
           'submission.submittedAt',
           'submission.status',
           'submission.pdfUrl',
+          'submission.pdfDirtyToken',
           'submission.workOrderNumber',
           'submission.createdAt',
           'submission.updatedAt',
@@ -3402,8 +3404,17 @@ export class FormSubmissionsService {
       submission.shiftId,
     );
     const previousPdfUrl = submission.pdfUrl;
-    submission.pdfUrl = await this.generatePdf(submission, template);
-    const saved = await this.repo.save(submission);
+    const nextPdfUrl = await this.generatePdf(submission, template);
+    // Never publish a PDF rendered against an earlier timesheet revision.
+    const result = await this.repo.update(
+      { id, pdfUrl: previousPdfUrl, pdfDirtyToken: submission.pdfDirtyToken ?? IsNull() },
+      { pdfUrl: nextPdfUrl, pdfDirtyToken: null },
+    );
+    if (!result.affected) {
+      if (nextPdfUrl !== previousPdfUrl) await this.deleteGeneratedPdf(nextPdfUrl);
+      throw new BadRequestException('The Work Order changed while generating the PDF. Refresh and try again.');
+    }
+    const saved = await this.findOne(id);
     if (previousPdfUrl && previousPdfUrl !== saved.pdfUrl) {
       await this.deleteGeneratedPdf(previousPdfUrl);
     }
@@ -3618,18 +3629,30 @@ export class FormSubmissionsService {
     // The numbering transaction owns this field; a stale edit must not clear it.
     const edits: Partial<FormSubmission> = { ...item };
     delete edits.workOrderNumber;
+    delete edits.pdfDirtyToken;
+    if (editingSubmittedWorkOrder && previousPdfUrl) delete edits.pdfUrl;
     const saved = await this.repo.save(edits);
     await this.syncTimesheetsFromSubmission(saved, {
       overwriteManualEdits:
         editingSubmittedWorkOrder && dto.status === 'submitted',
     });
     await this.syncIncidentFromSubmission(saved, template);
-    if (generatePdf) {
-      await this.deleteGeneratedPdf(previousPdfUrl);
-      saved.pdfUrl = await this.generatePdf(saved, template);
-      await this.repo.save(saved);
-    } else {
-      await this.deleteGeneratedPdf(previousPdfUrl);
+    // A mobile edit can update the client timesheet during this same request.
+    if (editingSubmittedWorkOrder && previousPdfUrl) {
+      Object.assign(saved, await this.findOne(id));
+    }
+    if (!saved.pdfDirtyToken) {
+      if (generatePdf) {
+        if (editingSubmittedWorkOrder && previousPdfUrl) {
+          Object.assign(saved, await this.regeneratePdf(id, actor));
+        } else {
+          saved.pdfUrl = await this.generatePdf(saved, template);
+          await this.repo.save(saved);
+          if (previousPdfUrl !== saved.pdfUrl) await this.deleteGeneratedPdf(previousPdfUrl);
+        }
+      } else {
+        await this.deleteGeneratedPdf(previousPdfUrl);
+      }
     }
     if (saved.status === 'submitted') {
       await this.completeTimesheetFromWorkOrder(
@@ -4240,7 +4263,7 @@ export class FormSubmissionsService {
   }
 
   private async sendClientWorkOrderCopy(submission: FormSubmission) {
-    if (submission.status !== 'submitted') return;
+    if (submission.status !== 'submitted' || submission.pdfDirtyToken) return;
     const data = submission.data || {};
     const sendCopy = data.sendCopyToClient ?? data.send_copy_to_client;
     if (sendCopy !== true && sendCopy !== 'true') return;

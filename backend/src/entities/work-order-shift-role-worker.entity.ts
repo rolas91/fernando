@@ -21,6 +21,9 @@ export type ShiftWorkerConfirmationStatus =
 @Index('idx_wosrw_worker', ['workerId'])
 @Index('idx_wosrw_role_worker', ['roleId', 'workerId'])
 export class WorkOrderShiftRoleWorker {
+  @Column({ name: 'display_order', type: 'int', nullable: true })
+  displayOrder?: number | null;
+
   @PrimaryColumn({ name: 'role_id', type: 'varchar', length: 64 })
   roleId: string;
 

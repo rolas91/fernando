@@ -40,3 +40,7 @@ export function workerRoleNames(worker: Worker): string[] {
   const names = workerRoleCandidates(worker);
   return Array.from(new Set(names));
 }
+
+export function defaultAssignmentRole(names: string[]): string {
+  return names.find((name) => name.trim().toLowerCase() === 'lead') ?? names[0] ?? 'Lead';
+}

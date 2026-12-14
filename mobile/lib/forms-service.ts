@@ -132,6 +132,7 @@ export type FormSubmission = {
   data: Record<string, unknown>;
   status: string;
   pdfUrl?: string;
+  pdfDirtyToken?: string | null;
 };
 
 export type MobileCompanySettings = {
@@ -225,6 +226,14 @@ export async function fetchFormSubmissions(params: {
   return request<FormSubmission[]>(
     `/form-submissions${query.toString() ? `?${query.toString()}` : ''}`,
     params.token,
+  );
+}
+
+export function regenerateWorkOrderPdf(token: string, submission: FormSubmission) {
+  const { id, templateId, workOrderId, shiftId } = submission;
+  return request<FormSubmission>(
+    `/form-submissions/${encodeURIComponent(id)}/regenerate-pdf`, token,
+    { method: 'POST', body: JSON.stringify({ templateId, workOrderId, shiftId }) },
   );
 }
 

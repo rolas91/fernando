@@ -346,6 +346,28 @@ describe('Work Order PDF Builder layout', () => {
     data: {},
   } as any;
 
+  it('sorts crew by total hours and equipment by numeric ID before pagination', () => {
+    const workers = ['Short', 'Long', 'Equal'].map((workerName, index) => ({
+      workerId: workerName, workerName, roleName: 'Flagger',
+      startTime: '07:00', endTime: '15:00',
+      regularHours: index ? 7 : 8, overtimeHours: index ? 1.5 : 0,
+      doubleTimeHours: index ? 1 : 0,
+      lunchTaken: true, breakMinutes: 30, signature: '',
+    }));
+    const equipment = ['02_16', '01_12', '01_2'].map(identifier => ({
+      identifier, description: 'Truck ' + identifier,
+    }));
+    const pdf = buildWorkOrderPdf(submission, template('Work Order'), {
+      workers, equipment, materials: [], workOrderTypes: [],
+      shift: { date: '2026-08-02' },
+    }, { layout: { workerRows: 1 } }).toString('latin1');
+    expect(pdf).toMatch(/\(DT\).*?\(HRS\).*?\(EQUIP ID\)/s);
+    expect(pdf).toMatch(/\(Long\).*?\(9\.50\).*?CONTINUED.*?\(Equal\).*?\(9\.50\).*?\(Short\)/s);
+    expect(pdf).toMatch(/\(01_2\).*?\(Truck 01_2\).*?\(01_12\).*?CONTINUED.*?\(02_16\)/s);
+    expect(workers[0].workerName).toBe('Short');
+    expect(equipment[0].identifier).toBe('02_16');
+  });
+
   it('creates a continuation page when labor exceeds configured rows', () => {
     const workers = Array.from({ length: 8 }, (_, index) => ({
       workerId: `worker-${index + 1}`,

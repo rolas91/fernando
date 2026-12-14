@@ -38,6 +38,7 @@ const shift = {
   addressZipCode: '94523',
   navigationPoint: point,
 };
+const intersection = 'Putnam Blvd & Contra Costa Blvd, Pleasant Hill, CA, 94523';
 const coords = { latitude: point.latitude, longitude: point.longitude };
 
 describe('cross street navigation', () => {
@@ -58,13 +59,14 @@ describe('cross street navigation', () => {
         { ...shift, addressLatitude: 5, addressLongitude: 6 },
         job,
       ),
-    ).toEqual({ ...coords, crossStreetLocationDetail: point.crossStreet });
+    ).toEqual({ ...coords, address: intersection, crossStreetLocationDetail: '' });
     expect(
       mobileDestination({ crossStreetLocationDetail: 'North gate' }, job),
     ).toEqual({
       latitude: 37.7,
       longitude: point.longitude,
-      crossStreetLocationDetail: 'Contra Costa Blvd · North gate',
+      address: intersection,
+      crossStreetLocationDetail: 'North gate',
     });
   });
   it('does not override a separate location or change legacy fallbacks', () => {

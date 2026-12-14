@@ -91,25 +91,29 @@ export function mobileDestination(
   },
   project?: { latitude?: number | null; longitude?: number | null } | null,
 ) {
+  const ownPoint = shiftPoint(shift);
   const point =
-    shiftPoint(shift) ??
+    ownPoint ??
     (!clean(shift.address) &&
     shift.addressLatitude == null &&
     shift.addressLongitude == null
       ? confirmedPoint(assignment)
       : null);
   if (point) {
-    const detail =
-      typeof shift.crossStreetLocationDetail === 'string'
-        ? shift.crossStreetLocationDetail.trim()
-        : '';
+    const [street, city, state, zip] = (ownPoint
+      ? [shift.address, shift.addressCity, shift.addressState, shift.addressZipCode]
+      : [assignment.assignmentAddress, assignment.assignmentCity, assignment.assignmentState, assignment.assignmentZipCode]
+    ).map(value => typeof value === 'string' ? value.trim() : '');
     return {
+      address: [street + ' & ' + point.crossStreet, city, state, zip]
+        .filter(Boolean)
+        .join(', '),
       ...(point.source === 'google' ? { googleMapsOnly: true } : {}),
       latitude: point.latitude,
       longitude: point.longitude,
-      crossStreetLocationDetail: [point.crossStreet, detail]
-        .filter(Boolean)
-        .join(' · '),
+      crossStreetLocationDetail: typeof shift.crossStreetLocationDetail === 'string'
+        ? shift.crossStreetLocationDetail.trim()
+        : '',
     };
   }
   return {

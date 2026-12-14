@@ -141,3 +141,14 @@ assert.equal(
   false,
 );
 assert.throws(() => nav.checkNavigation(market), /Confirm/);
+
+const mission = {
+  address: 'Mission St',
+  addressCity: 'San Francisco',
+  addressState: 'California',
+  navigationPoint: { crossStreet: '16th St' },
+  crossStreetLocationDetail: 'meet at',
+};
+assert.equal(nav.notificationLocation(mission, market), 'Mission St & 16th St, San Francisco, California · meet at');
+assert.equal(nav.notificationLocation({}, market), 'Market St & 5th St, San Francisco, CA');
+assert.equal(nav.notificationLocation({address: '10 Main St'}, market), '10 Main St');

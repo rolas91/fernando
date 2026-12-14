@@ -850,6 +850,10 @@ export default function AssignmentDetailScreen() {
   };
 
   const chooseNavigationApp = () => {
+    if (selectedShift?.googleMapsOnly) {
+      void openNavigationApp('google');
+      return;
+    }
     if (Platform.OS === 'ios') {
       const options = ['Google Maps', 'Waze', 'Apple Maps', 'Cancel'];
       ActionSheetIOS.showActionSheetWithOptions(
@@ -1053,7 +1057,9 @@ export default function AssignmentDetailScreen() {
                   {selectedShift?.address || assignment.location ? (
                     <Pressable
                       onPress={() =>
-                        router.push({
+                        selectedShift?.googleMapsOnly && Platform.OS === 'ios'
+                          ? void openNavigationApp('google')
+                          : router.push({
                           pathname: '/work-orders/map' as never,
                           params: {
                             latitude: selectedShift?.latitude?.toString() || '',

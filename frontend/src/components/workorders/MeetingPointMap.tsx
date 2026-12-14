@@ -1,95 +1,172 @@
 import { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { validCoordinates, type NavigationPoint } from '@/lib/navigationPoint';
+import { loadGoogleMapsPlaces } from '@/lib/loadGoogleMapsPlaces';
+import {
+  confirmed,
+  intersectionQuery,
+  isIntersectionMatch,
+  validCoordinates,
+  type NavigationAddress,
+} from '@/lib/navigationPoint';
 
-type Coordinates = [number, number];
+type Pin = google.maps.LatLngLiteral & { source: 'manual' | 'google' };
 
 export default function MeetingPointMap({
-  initial,
+  address,
   onConfirm,
 }: {
-  initial?: NavigationPoint;
-  onConfirm: (lat: number, lng: number) => void;
+  address: NavigationAddress;
+  onConfirm: (lat: number, lng: number, source: Pin['source']) => void;
 }) {
+  // The parent remounts this picker when either street or locality changes.
+  const original = useRef(address).current;
   const host = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const [error, setError] = useState(false);
-  const [pin, setPin] = useState<Coordinates | null>(() =>
-    initial && validCoordinates(initial.latitude, initial.longitude)
-      ? [initial.latitude!, initial.longitude!]
-      : null,
-  );
-  const [lat, setLat] = useState(String(pin?.[0] ?? ''));
-  const [lng, setLng] = useState(String(pin?.[1] ?? ''));
-  const start = useRef(pin);
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [message, setMessage] = useState('Loading Google Maps…');
+  const [busy, setBusy] = useState(true);
+  const [pin, setPin] = useState<Pin | null>(null);
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
+
   useEffect(() => {
-    if (!host.current) return;
-    // The independent picker never receives Google's search result or viewport.
-    const map = L.map(host.current, { scrollWheelZoom: false }).setView(
-      start.current ?? [37.78, -122.22],
-      start.current ? 18 : 10,
-    );
-    mapRef.current = map;
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-    })
-      .on('tileerror', () => setError(true))
-      .on('tileload', () => setError(false))
-      .addTo(map);
-    map.on('click', ({ latlng }) => {
-      if (map.getZoom() < 16) {
-        map.setView(latlng, Math.min(map.getZoom() + 3, 18));
-        return;
-      }
-      const next: Coordinates = [
-        +latlng.lat.toFixed(6),
-        +latlng.wrap().lng.toFixed(6),
-      ];
+    let active = true;
+    const listeners: google.maps.MapsEventListener[] = [];
+    const show = (next: Pin) => {
       setPin(next);
-      setLat(String(next[0]));
-      setLng(String(next[1]));
-    });
-    const resize = new ResizeObserver(() => map.invalidateSize());
-    resize.observe(host.current);
+      setLat(String(next.lat));
+      setLng(String(next.lng));
+      setMessage('Drag the pin or click the map to adjust the location.');
+    };
+    async function load() {
+      const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+      if (!key) throw new Error('Missing Maps key');
+      await loadGoogleMapsPlaces(key);
+      if (!active || !host.current) return;
+      const saved = original.navigationPoint;
+      let candidate: Pin | null = null;
+      if (saved && confirmed(original)) {
+        candidate = {
+          lat: saved.latitude!,
+          lng: saved.longitude!,
+          source: saved.source!,
+        };
+      } else {
+        setMessage('Finding intersection…');
+        try {
+          const { results } = await new google.maps.Geocoder().geocode({
+            address: intersectionQuery(original),
+          });
+          if (!active) return;
+          if (isIntersectionMatch(original, results)) {
+            candidate = {
+              ...results[0].geometry.location.toJSON(),
+              source: 'google',
+            };
+          } else {
+            setMessage(
+              'No unique match. Check the address or place a pin manually.',
+            );
+          }
+        } catch (error) {
+          if (!active) return;
+          setMessage(
+            String(error).includes('ZERO_RESULTS')
+              ? 'No intersection found. Check the address or place a pin manually.'
+              : 'Search unavailable. Retry or place a pin manually.',
+          );
+        }
+      }
+      const map = new google.maps.Map(host.current, {
+        center: candidate ?? { lat: 39.5, lng: -98.35 },
+        zoom: candidate ? 18 : 4,
+        streetViewControl: false,
+        mapTypeControl: false,
+      });
+      mapRef.current = map;
+      if (candidate) show(candidate);
+      listeners.push(
+        map.addListener('click', (event: google.maps.MapMouseEvent) => {
+          if (!event.latLng) return;
+          const zoom = map.getZoom() ?? 4;
+          if (zoom < 16) {
+            map.setCenter(event.latLng);
+            map.setZoom(Math.min(18, zoom + 4));
+            setMessage('Zoom to street level and click to place the pin.');
+            return;
+          }
+          show({ ...event.latLng.toJSON(), source: 'manual' });
+        }),
+      );
+    }
+    const timer = window.setTimeout(() => {
+      load()
+        .catch(() => {
+          if (active)
+            setMessage(
+              'Google Maps unavailable. Retry or enter verified GPS coordinates.',
+            );
+        })
+        .finally(() => {
+          if (active) setBusy(false);
+        });
+    }, 0);
     return () => {
-      resize.disconnect();
-      map.remove();
+      active = false;
+      window.clearTimeout(timer);
+      listeners.forEach((listener) => listener.remove());
       mapRef.current = null;
     };
-  }, []);
+  }, [original, attempt]);
+
   useEffect(() => {
-    if (!pin || !mapRef.current) return;
-    const marker = L.circleMarker(pin, {
-      radius: 9,
-      color: '#fff',
-      weight: 3,
-      fillColor: '#be123c',
-      fillOpacity: 1,
-    }).addTo(mapRef.current);
+    const map = mapRef.current;
+    if (!map || !pin) return;
+    const marker = new google.maps.Marker({
+      map,
+      position: pin,
+      draggable: true,
+    });
+    const drag = marker.addListener('dragend', () => {
+      const position = marker.getPosition()?.toJSON();
+      if (!position) return;
+      setLat(String(position.lat));
+      setLng(String(position.lng));
+      setPin({ ...position, source: 'manual' });
+    });
     return () => {
-      marker.remove();
+      drag.remove();
+      marker.setMap(null);
     };
   }, [pin]);
+
   const usable =
-    !!lat.trim() && !!lng.trim() && validCoordinates(Number(lat), Number(lng));
+    !busy &&
+    !!lat.trim() &&
+    !!lng.trim() &&
+    validCoordinates(Number(lat), Number(lng));
   return (
     <div className="space-y-2">
-      <p className="text-xs text-slate-600">
-        Click to zoom, then click at street level to place the meeting point.
-        You can also enter your own GPS coordinates.
+      <p role="status" className="text-xs text-slate-600">
+        {message}
       </p>
       <div
+        key={attempt}
         ref={host}
-        aria-label="Meeting point map"
+        aria-label="Google Maps meeting point"
         className="relative z-0 h-72 rounded-lg border"
       />
-      {error && (
-        <p role="alert" className="text-xs text-amber-800">
-          Map tiles unavailable. Enter verified GPS coordinates or retry later.
-        </p>
+      {!busy && !pin && (
+        <button
+          type="button"
+          className="text-sm text-blue-800"
+          onClick={() => {
+            setBusy(true);
+            setMessage('Loading Google Maps…');
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Retry search
+        </button>
       )}
       <div className="flex flex-wrap items-end gap-2">
         {(['Latitude', 'Longitude'] as const).map((label, i) => (
@@ -98,6 +175,7 @@ export default function MeetingPointMap({
             <input
               className="mt-1 w-full rounded border px-2 py-2 text-sm"
               type="number"
+              disabled={busy}
               step="any"
               value={i ? lng : lat}
               onChange={(e) => {
@@ -112,21 +190,37 @@ export default function MeetingPointMap({
           className="rounded border bg-white px-3 py-2 text-xs disabled:opacity-50"
           disabled={!usable}
           onClick={() => {
-            const next: Coordinates = [Number(lat), Number(lng)];
-            mapRef.current?.setView(next, 18);
-            setPin(next);
+            const next = { lat: Number(lat), lng: Number(lng) };
+            mapRef.current?.setCenter(next);
+            mapRef.current?.setZoom(18);
+            if (!pin) setPin({ ...next, source: 'manual' });
           }}
         >
           Show pin
         </button>
       </div>
+      {pin && (
+        <button
+          type="button"
+          className="mr-2 rounded-lg border bg-white px-4 py-2 text-sm"
+          onClick={() => {
+            mapRef.current?.setCenter(pin);
+            mapRef.current?.setZoom(20);
+            setMessage(
+              'Drag the pin or click the exact corner, then confirm the location.',
+            );
+          }}
+        >
+          Adjust Pin
+        </button>
+      )}
       <button
         type="button"
         disabled={!pin || !usable}
-        onClick={() => pin && onConfirm(...pin)}
+        onClick={() => pin && onConfirm(pin.lat, pin.lng, pin.source)}
         className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
       >
-        Confirm meeting point
+        Confirm Location
       </button>
     </div>
   );

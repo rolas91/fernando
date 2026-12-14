@@ -41,6 +41,13 @@ const shift = {
 const coords = { latitude: point.latitude, longitude: point.longitude };
 
 describe('cross street navigation', () => {
+  it('routes a confirmed Google intersection to Google Maps', () => {
+    const navigationPoint = { ...point, source: 'google' };
+    expect(mobileDestination({ ...shift, navigationPoint }, assignment))
+      .toMatchObject({ ...coords, googleMapsOnly: true });
+    expect(() => shiftPoint({ ...shift, navigationPoint, address: 'Changed' })).toThrow();
+  });
+
   it('uses the confirmed shift even when the assignment and ordinary geocode differ', () => {
     const job = {
       ...assignment,
@@ -100,7 +107,7 @@ describe('cross street navigation', () => {
     { latitude: 0, longitude: 0 },
     { latitude: null },
     { latitude: '37' },
-    { source: 'google' },
+    { source: 'unknown' },
     { crossStreet: 'Other St' },
     { addressKey: '' },
   ])('rejects unconfirmed or invalid point %j', (change) => {

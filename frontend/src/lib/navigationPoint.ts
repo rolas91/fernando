@@ -1,6 +1,6 @@
 export interface NavigationPoint {
   crossStreet: string;
-  source?: 'manual';
+  source?: 'manual' | 'google';
   latitude?: number;
   longitude?: number;
   addressKey?: string;
@@ -69,7 +69,7 @@ export function confirmed(address: NavigationAddress) {
   const point = address.navigationPoint;
   return (
     !!intersectionQuery(address) &&
-    point?.source === 'manual' &&
+    (point?.source === 'manual' || point?.source === 'google') &&
     point.addressKey === navigationKey(address) &&
     validCoordinates(point.latitude, point.longitude)
   );
@@ -119,16 +119,22 @@ export function isIntersectionMatch(
           (name) => normalize(name) === normalize(expected),
         ),
     );
+  const normalizeStreet = (name: string) =>
+    normalize(name)
+      .replace(/\bstreet$/, 'st')
+      .replace(/\bboulevard$/, 'blvd')
+      .replace(/\bavenue$/, 'ave')
+      .replace(/\broad$/, 'rd');
   const streets = result.address_components
     .filter(
       (c) => c.types.includes('intersection') || c.types.includes('route'),
     )
     .flatMap((c) => [c.long_name, c.short_name])
     .flatMap((name) => name.split(/\s+&\s+/))
-    .map(normalize);
+    .map(normalizeStreet);
   return (
     [streetName(address), address.navigationPoint?.crossStreet].every(
-      (name) => !!name && streets.includes(normalize(name)),
+      (name) => !!name && streets.includes(normalizeStreet(name)),
     ) &&
     matches('locality', address.assignmentCity) &&
     matches('administrative_area_level_1', address.assignmentState) &&

@@ -1,5 +1,4 @@
-import { CrossStreetNavigation } from '@/components/workorders/CrossStreetNavigation';
-import { shiftNavigationAddress } from '@/lib/navigationPoint';
+import { AssignmentAddressField } from '@/components/workorders/AssignmentAddressField';
 import TableLoading from '@/components/shared/TableLoading';
 import { documentFileName } from '@/lib/documentFileName';
 import { collectShiftWorkerNotes } from '@/lib/shiftWorkerNotes';
@@ -1068,11 +1067,35 @@ const DetailsTab = ({
       {field('requesterName', 'Requester')}
       {field('requesterPhone', 'Requester phone')}
       {field('requesterEmail', 'Requester email')}
-      {field('address', 'Location')}
+      <div className="md:col-span-2 xl:col-span-3">
+        <AssignmentAddressField
+          id="shift-detail-location"
+          label="Location"
+          disabled={!editing}
+          value={{
+            assignmentAddress: shift.address ?? '',
+            assignmentCity: shift.addressCity ?? '',
+            assignmentState: shift.addressState ?? '',
+            assignmentZipCode: shift.addressZipCode ?? '',
+            assignmentCountry: shift.addressCountry || 'USA',
+            latitude: shift.addressLatitude ?? null,
+            longitude: shift.addressLongitude ?? null,
+            navigationPoint: shift.navigationPoint,
+          }}
+          onChange={(next) => onChange({
+            ...shift,
+            address: next.assignmentAddress,
+            addressCity: next.assignmentCity,
+            addressState: next.assignmentState,
+            addressZipCode: next.assignmentZipCode,
+            addressCountry: next.assignmentCountry,
+            addressLatitude: next.latitude,
+            addressLongitude: next.longitude,
+            navigationPoint: next.navigationPoint,
+          })}
+        />
+      </div>
       {field('crossStreetLocationDetail', 'Location details')}
-      {(editing || shift.navigationPoint) && <div className="md:col-span-2 xl:col-span-3">
-        <CrossStreetNavigation address={shiftNavigationAddress(shift)} disabled={!editing} onChange={(navigationPoint) => onChange({ ...shift, navigationPoint })} />
-      </div>}
       <div className="md:col-span-2 xl:col-span-3">
         <ShiftFormTemplatesPicker
           idAttr="shift-detail-form-templates"

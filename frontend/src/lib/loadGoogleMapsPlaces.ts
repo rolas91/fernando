@@ -31,8 +31,10 @@ export function loadGoogleMapsPlaces(apiKey: string): Promise<void> {
     script.defer = true;
     script.setAttribute(MAPS_SCRIPT_ATTR, 'true');
     script.onload = () => resolve();
-    script.onerror = () =>
+    script.onerror = () => {
+      script.remove();
       reject(new Error('Unable to load the map service. Please try again.'));
+    };
     document.head.appendChild(script);
   });
 }

@@ -92,3 +92,52 @@ assert.equal(
   ),
   true,
 );
+
+const googlePoint = { ...address.navigationPoint, source: 'google' };
+assert.equal(nav.confirmed({ ...address, navigationPoint: googlePoint }), true);
+assert.equal(
+  nav.confirmed({
+    ...address,
+    navigationPoint: googlePoint,
+    assignmentCity: 'Other',
+  }),
+  false,
+);
+
+const market = {
+  assignmentAddress: 'Market St',
+  assignmentCity: 'San Francisco',
+  assignmentState: 'CA',
+  navigationPoint: { crossStreet: '5th St' },
+};
+assert.equal(
+  nav.intersectionQuery(market),
+  'Market St & 5th St, San Francisco, CA, USA',
+);
+const marketMatch = {
+  types: ['intersection'],
+  address_components: [
+    ['intersection', '5th Street & Market Street'],
+    ['locality', 'San Francisco'],
+    ['administrative_area_level_1', 'CA'],
+  ].map(([type, name]) => ({
+    types: [type],
+    short_name: name,
+    long_name: name,
+  })),
+};
+assert.equal(nav.isIntersectionMatch(market, [marketMatch]), true);
+assert.equal(
+  nav.isIntersectionMatch({ ...market, assignmentCity: 'Oakland' }, [
+    marketMatch,
+  ]),
+  false,
+);
+assert.equal(
+  nav.isIntersectionMatch(
+    { ...market, navigationPoint: { crossStreet: '6th St' } },
+    [marketMatch],
+  ),
+  false,
+);
+assert.throws(() => nav.checkNavigation(market), /Confirm/);

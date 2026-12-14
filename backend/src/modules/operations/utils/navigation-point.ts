@@ -5,7 +5,7 @@ export interface NavigationPoint {
   addressKey: string;
   latitude: number;
   longitude: number;
-  source: 'manual';
+  source: 'manual' | 'google';
 }
 
 type Location = {
@@ -33,7 +33,7 @@ export function confirmedPoint(location: Location): NavigationPoint | null {
     clean(location.assignmentCountry) || 'usa',
   ].map(clean);
   if (
-    source !== 'manual' ||
+    (source !== 'manual' && source !== 'google') ||
     !fields[0] ||
     !fields[1] ||
     fields[1].length > 180 ||
@@ -104,6 +104,7 @@ export function mobileDestination(
         ? shift.crossStreetLocationDetail.trim()
         : '';
     return {
+      ...(point.source === 'google' ? { googleMapsOnly: true } : {}),
       latitude: point.latitude,
       longitude: point.longitude,
       crossStreetLocationDetail: [point.crossStreet, detail]

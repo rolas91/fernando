@@ -23,6 +23,7 @@ export type AssignmentShift = {
   roleId: string;
   roleName: string;
   address?: string;
+  googleMapsOnly?: boolean;
   crossStreetLocationDetail?: string;
   latitude?: number;
   longitude?: number;

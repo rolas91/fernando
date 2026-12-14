@@ -58,25 +58,124 @@ export const AssignmentAddressField: React.FC<AssignmentAddressFieldProps> = ({
   onChange,
   disabled,
   afterAddressField,
-}) => (
-  <>
-    <PlacesStructuredAddressField
-      id={id}
-      label={label}
-      value={toStructured(value)}
-      onChange={(next) =>
-        onChange({
-          ...fromStructured(next),
-          navigationPoint: value.navigationPoint,
-        })
-      }
-      disabled={disabled}
-      afterAddressField={afterAddressField}
-    />
-    <CrossStreetNavigation
-      address={value}
-      disabled={disabled}
-      onChange={(navigationPoint) => onChange({ ...value, navigationPoint })}
-    />
-  </>
-);
+}) => {
+  const point = value.navigationPoint;
+  const group = React.useId();
+  const intersection = !!point;
+  const inputClass =
+    'mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal disabled:bg-slate-50';
+  const updateIntersection = (
+    patch: Partial<AssignmentAddressValue>,
+    crossStreet = point?.crossStreet ?? '',
+  ) =>
+    onChange({
+      ...value,
+      ...patch,
+      latitude: null,
+      longitude: null,
+      navigationPoint: { crossStreet },
+    });
+
+  return (
+    <div className="space-y-3">
+      <fieldset disabled={disabled}>
+        <legend className="mb-2 text-xs font-semibold text-slate-700">
+          Location type
+        </legend>
+        <div className="flex flex-wrap gap-4">
+          {['Street Address', 'Intersection'].map((option, index) => (
+            <label
+              key={option}
+              className="flex items-center gap-2 text-sm font-medium text-slate-800"
+            >
+              <input
+                type="radio"
+                name={group}
+                checked={intersection === (index === 1)}
+                onChange={() => {
+                  if (index === 1)
+                    updateIntersection({
+                      assignmentCountry: DEFAULT_ASSIGNMENT_COUNTRY,
+                      assignmentZipCode: '',
+                    });
+                  else
+                    onChange({
+                      ...value,
+                      navigationPoint: null,
+                      latitude: null,
+                      longitude: null,
+                    });
+                }}
+              />
+              {option}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {!point ? (
+        <PlacesStructuredAddressField
+          id={id}
+          label={label}
+          value={toStructured(value)}
+          onChange={(next) =>
+            onChange({ ...fromStructured(next), navigationPoint: null })
+          }
+          disabled={disabled}
+          afterAddressField={afterAddressField}
+        />
+      ) : (
+        <fieldset disabled={disabled} className="space-y-3">
+          <legend className="mb-2 text-sm font-semibold">{label}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                ['assignmentAddress', 'Street 1', 'Market St'],
+                ['crossStreet', 'Cross Street', '5th St'],
+                ['assignmentCity', 'City', 'San Francisco'],
+                ['assignmentState', 'State', 'CA'],
+              ] as const
+            ).map(([field, title, placeholder]) => (
+              <label
+                key={field}
+                className="text-xs font-semibold text-slate-700"
+              >
+                {title}
+                <input
+                  id={field === 'assignmentAddress' ? id : id + '-' + field}
+                  className={inputClass}
+                  placeholder={placeholder}
+                  maxLength={field === 'crossStreet' ? 180 : undefined}
+                  value={
+                    field === 'crossStreet' ? point.crossStreet : value[field]
+                  }
+                  onChange={({ target }) =>
+                    field === 'crossStreet'
+                      ? updateIntersection({}, target.value)
+                      : updateIntersection({
+                          [field]: target.value,
+                          assignmentZipCode: '',
+                        })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          {afterAddressField}
+          <CrossStreetNavigation
+            key={JSON.stringify([
+              value.assignmentAddress,
+              point.crossStreet,
+              value.assignmentCity,
+              value.assignmentState,
+            ])}
+            address={value}
+            disabled={disabled}
+            onChange={(navigationPoint) =>
+              onChange({ ...value, navigationPoint })
+            }
+          />
+        </fieldset>
+      )}
+    </div>
+  );
+};

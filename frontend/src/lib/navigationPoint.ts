@@ -141,3 +141,26 @@ export function isIntersectionMatch(
     matches('postal_code', address.assignmentZipCode?.split('-')[0])
   );
 }
+
+export function notificationLocation(
+  shift: Parameters<typeof shiftNavigationAddress>[0] & {
+    addressLatitude?: number | null;
+    addressLongitude?: number | null;
+    crossStreetLocationDetail?: string;
+  },
+  assignment: NavigationAddress,
+) {
+  const own = shift.navigationPoint || shift.address?.trim() ||
+    shift.addressLatitude != null || shift.addressLongitude != null;
+  const location = own ? shiftNavigationAddress(shift) : assignment;
+  const street = location.assignmentAddress?.trim();
+  const cross = location.navigationPoint?.crossStreet.trim();
+  if (!street || !cross) return street || '';
+  const intersection = [
+    street + ' & ' + cross,
+    location.assignmentCity?.trim(),
+    location.assignmentState?.trim(),
+    location.assignmentZipCode?.trim(),
+  ].filter(Boolean).join(', ');
+  return [intersection, shift.crossStreetLocationDetail?.trim()].filter(Boolean).join(' · ');
+}

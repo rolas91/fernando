@@ -1092,7 +1092,7 @@ export default function AssignmentDetailScreen() {
                     {selectedShift.crossStreetLocationDetail ? (
                       <Text className="text-sm text-slate-600 dark:text-slate-200">
                         <Text className="font-bold text-slate-700 dark:text-slate-200">
-                          Cross street:{' '}
+                          Location details:{' '}
                         </Text>
                         {selectedShift.crossStreetLocationDetail}
                       </Text>

@@ -1,3 +1,4 @@
+import { notificationLocation } from '@/lib/navigationPoint';
 import type { NavigationPoint } from '@/lib/navigationPoint';
 import DataPagination from '@/components/shared/DataPagination';
 import { useAssignmentChatRead } from '@/hooks/use-assignment-chat-read';
@@ -1790,7 +1791,7 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
                 role.startTime || shift.defaultRoleStartTime || shift.startTime,
               roleName: role.roleName,
               projectName: project?.name || wo.title,
-              location: (shift.address || '').trim(),
+              location: notificationLocation(shift, wo),
               action: 'assigned',
               notificationSent: false,
             });
@@ -1878,7 +1879,7 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
               role.startTime || shift.defaultRoleStartTime || shift.startTime,
             roleName: role.roleName,
             projectName: project?.name || wo.title,
-            location: (shift.address || '').trim(),
+            location: notificationLocation(shift, wo),
             action: 'assigned',
             notificationSent: hasWorkerConfirmationRequest(role, wid),
           });

@@ -1,3 +1,4 @@
+import { notificationLocation } from '@/lib/navigationPoint';
 import type { NavigationPoint } from '@/lib/navigationPoint';
 import TableLoading from '@/components/shared/TableLoading';
 import { useDeferredAppData } from '@/hooks/use-deferred-app-data';
@@ -1513,7 +1514,7 @@ const SchedulerView: React.FC = () => {
               role?.startTime || shift.defaultRoleStartTime || shift.startTime,
             roleName: role?.roleName || shift.roles[0]?.roleName || 'Worker',
             projectName: project?.name || wo.title,
-            location: (shift.address || '').trim(),
+            location: notificationLocation(shift, wo),
             action,
             notificationSent:
               action === 'assigned' && role
@@ -1582,7 +1583,7 @@ const SchedulerView: React.FC = () => {
                   shift.startTime,
                 roleName: role.roleName,
                 projectName: project?.name || wo.title,
-                location: (shift.address || '').trim(),
+                location: notificationLocation(shift, wo),
                 action: 'assigned',
                 notificationSent: false,
               });
@@ -1651,7 +1652,7 @@ const SchedulerView: React.FC = () => {
               role.startTime || shift.defaultRoleStartTime || shift.startTime,
             roleName: role.roleName,
             projectName: project?.name || wo.title,
-            location: (shift.address || '').trim(),
+            location: notificationLocation(shift, wo),
             action: 'assigned',
             notificationSent: hasWorkerConfirmationRequest(role, wid),
           });
@@ -2177,7 +2178,7 @@ const SchedulerView: React.FC = () => {
                                 shift.startTime,
                               roleName: role.roleName,
                               projectName: project?.name || wo.title,
-                              location: (shift.address || '').trim(),
+                              location: notificationLocation(shift, wo),
                               action: 'assigned' as const,
                               notificationSent: false,
                             });

@@ -91,6 +91,9 @@ export class Project {
   @Column({ type: 'text', default: '' })
   notes: string;
 
+  @Column({ name: 'document_urls', type: 'text', array: true, default: '{}' })
+  documentUrls?: string[];
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;
 

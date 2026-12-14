@@ -585,6 +585,9 @@ export class WorkOrdersService {
     if (!submission?.pdfUrl || !category.includes('workorder'))
       throw new BadRequestException('A submitted Work Order PDF is required.');
 
+    if (submission.pdfDirtyToken)
+      throw new BadRequestException('The Work Order PDF is outdated. Regenerate it before emailing the client.');
+
     const shift = submission.shiftId
       ? await this.formSubmissionsRepo.manager
           .getRepository(WorkOrderShift)
@@ -1606,6 +1609,7 @@ This is an automated notification from DR Traffic Control.`;
               `${workOrder.id}:${typeof record.id === 'string' ? record.id : ''}`,
             ) ?? new Set<string>()),
           ],
+          pmApproved: Boolean(record.pmApprovedAt),
           canManageWorkOrder: Array.isArray(record.workOrderAuthorizedWorkerIds)
             ? record.workOrderAuthorizedWorkerIds.includes(workerId)
             : false,
@@ -1963,7 +1967,7 @@ This is an automated notification from DR Traffic Control.`;
           id: `generated_pdf_${submission.id || index}`,
           title: this.generatedPdfTitle(submission, index),
           url: submission.pdfUrl,
-          tag: 'Generated PDF',
+          tag: submission.pdfDirtyToken ? 'PDF outdated' : 'Generated PDF',
         }),
       ),
       ...(workOrder.fileUploads || []).filter(Boolean).map((url, index) => ({

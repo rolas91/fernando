@@ -14,7 +14,17 @@ function declarations(source) {
   }
   walk(sf); return values;
 }
-const old = declarations(before), current = declarations(after);
+// Allow only the new number sort option and the project library in both forms.
+const expected = before.replaceAll("'date' | 'name' | 'status'", "'date' | 'name' | 'number' | 'status'")
+  .replace("    notes: '',", "    notes: '',\n    documentUrls: [] as string[],")
+  .replace("    notes: project?.notes || '',", "    notes: project?.notes || '',\n    documentUrls: project?.documentUrls ?? [],")
+  .replaceAll(/<div>\s*<label className="block text-sm font-medium text-gray-700 mb-1">\s*Notes/g,
+    `<WorkOrderFileUploadsField projectLibrary label="Project documents"
+      helperText="Included by default in new assignments. Removing a document here leaves existing assignments unchanged."
+      value={form.documentUrls}
+      onChange={(documentUrls) => setForm((prev) => ({ ...prev, documentUrls }))}
+    /> $&`);
+const old = declarations(expected), current = declarations(after);
 for (const name of names) { assert(old[name], name + ' exists in the original'); assert.equal(current[name]?.text, old[name].text, name + ' retains its existing calculation/payload'); }
 const calendar = current.calendarDays.node.initializer.arguments[0].getText(current.calendarDays.sf);
 const code = ts.transpileModule('const calendar = ' + calendar, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -25,4 +35,4 @@ for (const date of [new Date(2026, 10, 1, 12), new Date(2026, 4, 17, 12), new Da
   assert.equal(month.filter(day => day.getMonth() === date.getMonth()).length, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate());
   for (let i=1;i<month.length;i++) { const next = new Date(month[i-1]); next.setDate(next.getDate()+1); assert.equal(month[i].getTime(), next.getTime()); }
 }
-console.log('Projects: New/Edit dialogs, status drag payloads, sorting controls and week/month date calculations remain unchanged; month boundaries, adjacent days and leap years passed.');
+console.log('Project documents, number sorting, existing form payloads, drag actions and calendar boundaries passed.');

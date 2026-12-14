@@ -94,6 +94,7 @@ import {
 } from '@/lib/workerCertificationMatch';
 import {
   assignmentRoleOptions,
+  defaultAssignmentRole,
   workerHasAssignmentRole,
   workerRoleNames,
 } from '@/lib/workerRoleMatch';
@@ -712,7 +713,7 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
           'schedule-workers-status-collapsed',
           String(next),
         );
-      } catch {}
+      } catch { /* Storage is optional. */ }
       return next;
     });
   }, []);
@@ -980,7 +981,7 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
         if (!pending.shiftId) return;
         sessionStorage.removeItem('pending_shift_chat');
         openShiftChatById(pending.shiftId, pending.workOrderId);
-      } catch {}
+      } catch { /* Ignore unreadable pending chat data. */ }
     };
     const onOpenChat = (event: Event) => {
       const detail = (
@@ -1218,7 +1219,7 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
         });
         return;
       }
-      const activeShiftTemplate = activeWorkerRoleNames[0];
+      const activeShiftTemplate = defaultAssignmentRole(activeWorkerRoleNames);
       const seedShift: Shift = {
         id: `draft_new_${Date.now()}`,
         workOrderId: woId,
@@ -3503,6 +3504,7 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
               </div>
               <WorkOrderFileUploadsField
                 value={editWOForm.fileUploads}
+                projectDocuments={selectedEditProjectData?.documentUrls}
                 workOrderId={editingWO.id}
                 onChange={(fileUploads) =>
                   setEditWOForm((prev) => ({ ...prev, fileUploads }))
@@ -3643,7 +3645,7 @@ const QuickAddModal: React.FC<{
   const [roles, setRoles] = useState([
     {
       id: `sr_cal_modal_${Date.now()}`,
-      roleName: activeWorkerRoleNames[0],
+      roleName: defaultAssignmentRole(activeWorkerRoleNames),
       requiredCount: 1,
       startTime: '',
       assignedWorkers: [] as string[],
@@ -5515,9 +5517,16 @@ const EditShiftModal: React.FC<{
                                   </span>
                                 )}
                                 {conflict && (
-                                  <span className="text-[9px] bg-orange-100 text-orange-700 px-1 py-0 rounded font-medium flex items-center gap-0.5">
-                                    <AlertTriangle size={8} /> Conflict
-                                  </span>
+                                  <Tooltip delayDuration={150}>
+                                    <TooltipTrigger asChild>
+                                      <span tabIndex={0} className="text-[9px] bg-orange-100 text-orange-700 px-1 rounded font-medium flex items-center gap-0.5 cursor-help">
+                                        <AlertTriangle size={8} /> Conflict
+                                      </span>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-xs">
+                                      Schedule overlap on {shiftDate}. Already assigned to {conflict}.
+                                    </TooltipContent>
+                                  </Tooltip>
                                 )}
                                 {restBadge && (
                                   <span

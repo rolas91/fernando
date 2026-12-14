@@ -188,6 +188,7 @@ export interface Client {
 }
 
 export interface Project {
+  documentUrls?: string[];
   id: string;
   number: string;
   name: string;
@@ -593,6 +594,7 @@ export interface FormSubmission {
   data: Record<string, any>;
   status: string;
   pdfUrl?: string;
+  pdfDirtyToken?: string | null;
 }
 
 export interface Incident {

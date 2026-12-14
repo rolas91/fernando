@@ -49,6 +49,7 @@ describe('shift cancellation lifecycle', () => {
           innerJoin: jest.fn(),
           where: jest.fn(),
           orderBy: jest.fn(),
+          addOrderBy: jest.fn().mockReturnThis(),
           getMany: jest.fn(async () => rows),
         };
         q.innerJoin.mockReturnValue(q);

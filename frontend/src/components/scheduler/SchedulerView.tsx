@@ -1,3 +1,4 @@
+import { documentsForProject } from '@/lib/projectDocuments';
 import { notificationLocation } from '@/lib/navigationPoint';
 import type { NavigationPoint } from '@/lib/navigationPoint';
 import TableLoading from '@/components/shared/TableLoading';
@@ -13,6 +14,7 @@ import {
 } from '@/lib/workerCertificationMatch';
 import {
   assignmentRoleOptions,
+  defaultAssignmentRole,
   workerHasAssignmentRole,
   workerRoleNames,
 } from '@/lib/workerRoleMatch';
@@ -3145,6 +3147,7 @@ const SchedulerView: React.FC = () => {
               </div>
               <WorkOrderFileUploadsField
                 value={editWOForm.fileUploads}
+                projectDocuments={selectedEditProjectData?.documentUrls}
                 workOrderId={editingWO.id}
                 onChange={(fileUploads) =>
                   setEditWOForm((prev) => ({ ...prev, fileUploads }))
@@ -3836,7 +3839,7 @@ const QuickAddShiftModal: React.FC<{
   const [roles, setRoles] = useState([
     {
       id: `sr_quick_${Date.now()}`,
-      roleName: activeWorkerRoleNames[0],
+      roleName: defaultAssignmentRole(activeWorkerRoleNames),
       requiredCount: 1,
       startTime: '',
       assignedWorkers: [] as string[],
@@ -4497,7 +4500,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     () => assignmentRoleOptions(workerRoles),
     [workerRoles],
   );
-  const defaultRoleName = activeWorkerRoleNames[0];
+  const defaultRoleName = defaultAssignmentRole(activeWorkerRoleNames);
   const [form, setForm] = useState({
     projectId: '',
     title: '',
@@ -5005,6 +5008,11 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     setForm((f) => ({
                       ...f,
                       projectId: pid,
+                      fileUploads: documentsForProject(
+                        f.fileUploads,
+                        selectedProjectData?.documentUrls,
+                        proj?.documentUrls,
+                      ),
                       title:
                         f.title ||
                         (proj ? `${proj.name} - Week ${weekNumber}` : ''),
@@ -5212,6 +5220,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               </div>
               <WorkOrderFileUploadsField
                 value={form.fileUploads}
+                projectDocuments={selectedProjectData?.documentUrls}
                 onChange={(fileUploads) =>
                   setForm((prev) => ({ ...prev, fileUploads }))
                 }

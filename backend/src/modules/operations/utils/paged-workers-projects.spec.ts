@@ -39,6 +39,11 @@ describe('paged worker and project compatibility', () => {
   });
   it('searches client names, handles null dates and binds configured project status order', () => {
     const repo = source.getRepository(Project);
+    for (const direction of ['asc', 'desc']) {
+      const sql = catalogQuery(repo, 'projects', { sort: 'number', direction }).getSql();
+      expect(sql).toContain('regexp_matches(COALESCE("item"."number"');
+      expect(sql).toContain('AS tokens(part, ordinal)) ' + direction.toUpperCase());
+    }
     const [sql, params] = catalogQuery(repo, 'projects', {
       search: 'Client A',
       sort: 'date',

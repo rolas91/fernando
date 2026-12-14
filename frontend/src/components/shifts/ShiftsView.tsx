@@ -413,12 +413,13 @@ const ShiftsView: React.FC<{ embedded?: boolean }> = () => {
       const template = context.formTemplates.find((t) => t.id === s.templateId);
       const key =
         `${template?.name || ''} ${template?.category || ''}`.toLowerCase();
-      return key.includes('work order') || /\bwo\b/.test(key);
+      return Boolean(s.pdfDirtyToken) || key.replace(/[_\s-]+/g, '').includes('workorder') || /\bwo\b/.test(key);
     });
     return submission?.pdfUrl
       ? {
           id: submission.id,
           url: submission.pdfUrl,
+          outdated: Boolean(submission.pdfDirtyToken),
           title:
             context.formTemplates.find((t) => t.id === submission.templateId)
               ?.name || 'Work Order PDF',
@@ -1241,7 +1242,7 @@ const ShiftsView: React.FC<{ embedded?: boolean }> = () => {
                       rel="noreferrer"
                       className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-slate-50"
                     >
-                      <Download size={15} /> View / Download PDF
+                      <Download size={15} /> {selectedWorkOrderPdf.outdated ? 'PDF outdated · View previous PDF' : 'View / Download PDF'}
                     </a>
                     <button
                       type="button"
@@ -1253,6 +1254,7 @@ const ShiftsView: React.FC<{ embedded?: boolean }> = () => {
                             await dbRegenerateFormSubmissionPdf(
                               selectedWorkOrderPdf.id,
                             );
+                          void refreshOverview();
                           if (regenerated.pdfUrl)
                             window.open(
                               regenerated.pdfUrl,

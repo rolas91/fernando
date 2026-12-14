@@ -101,12 +101,14 @@ export function catalogQuery<T extends ObjectLiteral>(
     const sort = catalogText(input.sort) || 'date';
     const direction = catalogText(input.direction) || 'asc';
     if (
-      !['date', 'name', 'status'].includes(sort) ||
+      !['date', 'name', 'number', 'status'].includes(sort) ||
       !['asc', 'desc'].includes(direction)
     )
       throw new BadRequestException('Invalid project sort.');
     const order = direction === 'asc' ? 'ASC' : 'DESC';
-    if (sort === 'status') {
+    if (sort === 'number') {
+      query.orderBy(naturalOrder('number'), order);
+    } else if (sort === 'status') {
       const statuses = input.statusOrder?.length
         ? input.statusOrder
         : ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'];
@@ -127,11 +129,13 @@ export function catalogQuery<T extends ObjectLiteral>(
   } else if (resource === 'workers') {
     query.orderBy('item.firstName', 'ASC').addOrderBy('item.lastName', 'ASC');
   } else if (resource !== 'clients') {
-    // Compare every digit run numerically, including multiple runs in one identifier.
-    const natural =
-      "(SELECT string_agg(CASE WHEN (part)[1] ~ '^[0-9]+$' THEN lpad(length(ltrim((part)[1], '0'))::text, 6, '0') || ltrim((part)[1], '0') ELSE lower((part)[1]) END, '' ORDER BY ordinal) FROM regexp_matches(COALESCE(item.identifier, ''), '([0-9]+|[^0-9]+)', 'g') WITH ORDINALITY AS tokens(part, ordinal))";
-    query.orderBy(natural, 'ASC', 'NULLS FIRST');
+    query.orderBy(naturalOrder('identifier'), 'ASC', 'NULLS FIRST');
     query.addOrderBy('LOWER(item.name)', 'ASC');
   } else query.orderBy('LOWER(item.name)', 'ASC');
   return query.addOrderBy('item.id', 'ASC');
+}
+
+// Compare each digit run numerically (for example P-2 before P-10).
+function naturalOrder(field: 'number' | 'identifier') {
+  return `(SELECT string_agg(CASE WHEN (part)[1] ~ '^[0-9]+$' THEN lpad(length(ltrim((part)[1], '0'))::text, 6, '0') || ltrim((part)[1], '0') ELSE lower((part)[1]) END, '' ORDER BY ordinal) FROM regexp_matches(COALESCE(item.${field}, ''), '([0-9]+|[^0-9]+)', 'g') WITH ORDINALITY AS tokens(part, ordinal))`;
 }

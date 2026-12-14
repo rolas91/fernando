@@ -15,6 +15,9 @@ import { WorkOrderShiftRoleWorker } from './work-order-shift-role-worker.entity'
 @Entity('work_order_shift_roles')
 @Index('idx_work_order_shift_roles_shift', ['shiftId'])
 export class WorkOrderShiftRole {
+  @Column({ name: 'display_order', type: 'int', nullable: true })
+  displayOrder?: number | null;
+
   @PrimaryColumn({ type: 'varchar', length: 64 })
   id: string;
 

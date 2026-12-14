@@ -1,7 +1,14 @@
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, ValidateIf } from 'class-validator';
+import { IsArray, ArrayUnique, IsUrl, Matches, IsNumber, IsOptional, IsString, ValidateIf } from 'class-validator';
 
 export class CreateProjectDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsUrl({ protocols: ['https', 'http'], require_protocol: true, require_tld: false }, { each: true })
+  @Matches(/\/work-orders\/project-documents\//, { each: true })
+  documentUrls?: string[];
+
   @IsString()
   id: string;
 

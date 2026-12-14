@@ -1,3 +1,4 @@
+import WorkOrderFileUploadsField from '@/components/workorders/WorkOrderFileUploadsField';
 import DataPagination from '@/components/shared/DataPagination';
 import { latestProjectSnapshot } from '@/lib/projectViews';
 import { usePagedCatalog } from '@/hooks/use-paged-catalog';
@@ -54,7 +55,7 @@ const ProjectsView: React.FC = () => {
     d.setDate(d.getDate() - d.getDay());
     return d;
   });
-  const [sortBy, setSortBy] = useState<'date' | 'name' | 'status'>('date');
+  const [sortBy, setSortBy] = useState<'date' | 'name' | 'number' | 'status'>('date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
   const [draggedProject, setDraggedProject] = useState<string | null>(null);
@@ -286,7 +287,7 @@ const ProjectsView: React.FC = () => {
     setCalendarDate(d);
   };
 
-  const toggleSort = (field: 'date' | 'name' | 'status') => {
+  const toggleSort = (field: 'date' | 'name' | 'number' | 'status') => {
     if (sortBy === field)
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     else {
@@ -468,6 +469,7 @@ const ProjectsView: React.FC = () => {
                 {[
                   { key: 'date' as const, label: 'Date' },
                   { key: 'name' as const, label: 'Name' },
+                  { key: 'number' as const, label: 'Project #' },
                   { key: 'status' as const, label: 'Status' },
                 ].map((s) => (
                   <button
@@ -1298,6 +1300,7 @@ const NewProjectModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     endDate: '2026-04-18',
     description: '',
     notes: '',
+    documentUrls: [] as string[],
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1506,6 +1509,13 @@ const NewProjectModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               rows={2}
             />
           </div>
+          <WorkOrderFileUploadsField
+            projectLibrary
+            label="Project documents"
+            helperText="Included by default in new assignments. Removing a document here leaves existing assignments unchanged."
+            value={form.documentUrls}
+            onChange={(documentUrls) => setForm((prev) => ({ ...prev, documentUrls }))}
+          />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Notes
@@ -1613,6 +1623,7 @@ const EditProjectModal: React.FC<{
     endDate: project?.endDate || '',
     description: project?.description || '',
     notes: project?.notes || '',
+    documentUrls: project?.documentUrls ?? [],
   });
   const [saving, setSaving] = useState(false);
 
@@ -1840,6 +1851,13 @@ const EditProjectModal: React.FC<{
               rows={2}
             />
           </div>
+          <WorkOrderFileUploadsField
+            projectLibrary
+            label="Project documents"
+            helperText="Included by default in new assignments. Removing a document here leaves existing assignments unchanged."
+            value={form.documentUrls}
+            onChange={(documentUrls) => setForm((prev) => ({ ...prev, documentUrls }))}
+          />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Notes

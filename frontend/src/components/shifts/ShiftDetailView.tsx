@@ -1,3 +1,6 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { AlertTriangle } from 'lucide-react';
 import { AssignmentAddressField } from '@/components/workorders/AssignmentAddressField';
 import TableLoading from '@/components/shared/TableLoading';
 import { documentFileName } from '@/lib/documentFileName';
@@ -35,6 +38,7 @@ import {
   dbUpdateWorkOrderShiftDetail,
   approveWorkOrderShift,
   fetchShiftTimesheets,
+  fetchSubmissionDetail,
   reopenWorkOrderShift,
 } from '@/lib/db';
 import { publicFileUrl } from '@/lib/publicFiles';
@@ -311,6 +315,12 @@ export const ShiftDetailView: React.FC<Props> = ({
     setTimesheets((current) =>
       current.map((row) => (row.id === saved.id ? saved : row)),
     );
+    if (saved.variant === 'client' && workOrderPdfSubmission?.pdfUrl) {
+      const { data, error } = await pdfQuery.refetch();
+      if (error) setTimesheetError('Hours saved. Refresh to verify the Work Order PDF.');
+      if (data?.pdfDirtyToken && data.pdfDirtyToken !== workOrderPdfSubmission.pdfDirtyToken)
+        setPdfWarning(true);
+    }
   };
 
   useEffect(() => {
@@ -352,7 +362,7 @@ export const ShiftDetailView: React.FC<Props> = ({
   const hasUnsavedResourceChanges =
     JSON.stringify(processedResources) !==
     JSON.stringify(savedProcessedResources);
-  const workOrderPdfSubmission = useMemo(
+  const originalPdf = useMemo(
     () =>
       context.formSubmissions.find((submission) => {
         if (
@@ -367,9 +377,26 @@ export const ShiftDetailView: React.FC<Props> = ({
         );
         const key =
           `${template?.name || ''} ${template?.category || ''}`.toLowerCase();
-        return key.includes('work order') || /\bwo\b/.test(key);
+        return Boolean(submission.pdfDirtyToken) || key.replace(/[_\s-]+/g, '').includes('workorder') || /\bwo\b/.test(key);
       }) ?? null,
     [context.formSubmissions, context.formTemplates, shift.id, workOrder.id],
+  );
+  const [pdfWarning, setPdfWarning] = useState(false);
+  const queryClient = useQueryClient();
+  const pdfKey = ['shift-work-order-pdf', user?.id, originalPdf?.id, originalPdf?.pdfUrl, originalPdf?.pdfDirtyToken];
+  const pdfQuery = useQuery({
+    queryKey: pdfKey,
+    enabled: Boolean(originalPdf?.id),
+    queryFn: ({ signal }) => fetchSubmissionDetail(originalPdf!.id, signal),
+  });
+  const workOrderPdfSubmission = pdfQuery.data ?? originalPdf;
+  const outdated = Boolean(workOrderPdfSubmission?.pdfDirtyToken);
+  const canRegenerate = !isPmApproved && Boolean(
+    user?.permissions?.includes('form-submissions.write') ||
+    user?.permissions?.includes('mobile.work-orders.submit') ||
+    context.workers.some(worker => worker.email && user?.email &&
+      worker.email.toLowerCase() === user.email.toLowerCase() &&
+      shift.workOrderAuthorizedWorkerIds?.includes(worker.id)),
   );
   const resourceUsageTarget = useMemo(() => {
     const candidates = context.formSubmissions
@@ -424,6 +451,7 @@ export const ShiftDetailView: React.FC<Props> = ({
         (!submission.shiftId || submission.shiftId === shift.id) &&
         submission.pdfUrl,
     )
+    .map((row) => row.id === workOrderPdfSubmission?.id ? workOrderPdfSubmission : row)
     .map((submission) => ({
       id: submission.id,
       name:
@@ -431,7 +459,7 @@ export const ShiftDetailView: React.FC<Props> = ({
           (template) => template.id === submission.templateId,
         )?.name || 'Generated PDF',
       url: publicFileUrl(submission.pdfUrl || ''),
-      source: 'Generated form',
+      source: submission.pdfDirtyToken ? 'PDF outdated' : 'Generated form',
     }));
   const uploadedDocuments = [
     ...(workOrder.fileUploads || []),
@@ -574,7 +602,10 @@ export const ShiftDetailView: React.FC<Props> = ({
       const regenerated = await dbRegenerateFormSubmissionPdf(
         workOrderPdfSubmission.id,
       );
-      if (regenerated.pdfUrl) {
+      queryClient.setQueryData(pdfKey, regenerated);
+      setPdfWarning(false);
+      void onRefresh();
+      if (regenerated.pdfUrl && !outdated) {
         window.open(
           publicFileUrl(regenerated.pdfUrl),
           '_blank',
@@ -640,6 +671,28 @@ export const ShiftDetailView: React.FC<Props> = ({
         <ArrowLeft size={17} /> Back to Shifts
       </button>
 
+      {outdated && (
+        <div role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <strong>PDF outdated.</strong> The client timesheet changed. Email is disabled until the PDF is regenerated.
+          {!canRegenerate && ' Ask an authorized supervisor to update the Work Order.'}
+        </div>
+      )}
+      <Dialog open={pdfWarning && outdated} onOpenChange={setPdfWarning}>
+        <DialogContent className="max-w-md text-center">
+          <AlertTriangle className="mx-auto text-amber-500" size={42} />
+          <DialogTitle>Work Order Update Required</DialogTitle>
+          <DialogDescription>The changes are saved. The previous Work Order PDF does not reflect them.</DialogDescription>
+          <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">
+            {canRegenerate ? 'Regenerate the PDF using the current client timesheet. No email will be sent.' : 'Ask an authorized supervisor to regenerate the PDF.'}
+          </p>
+          {canRegenerate && <button type="button" disabled={!!regeneratingPdfId}
+            className="rounded-lg bg-red-700 p-3 font-semibold text-white disabled:opacity-50"
+            onClick={() => void regenerateWorkOrderPdf()}>
+            {regeneratingPdfId ? 'Regenerating…' : 'Resubmit Work Order'}
+          </button>}
+          <button type="button" className="rounded-lg border p-2 font-semibold" onClick={() => setPdfWarning(false)}>Close</button>
+        </DialogContent>
+      </Dialog>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold">Shift Details</h1>
@@ -656,12 +709,12 @@ export const ShiftDetailView: React.FC<Props> = ({
                 rel="noreferrer"
                 className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-semibold"
               >
-                <Download size={16} /> View / Download PDF
+                <Download size={16} /> {outdated ? 'View previous PDF' : 'View / Download PDF'}
               </a>
               <button
                 type="button"
                 disabled={
-                  sendingPdf || workOrderPdfSubmission.status !== 'submitted'
+                  sendingPdf || outdated || pdfQuery.isError || workOrderPdfSubmission.status !== 'submitted'
                 }
                 onClick={() => void emailWorkOrderPdf()}
                 className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50"
@@ -671,7 +724,7 @@ export const ShiftDetailView: React.FC<Props> = ({
               <button
                 type="button"
                 disabled={
-                  isPmApproved ||
+                  !canRegenerate ||
                   regeneratingPdfId === workOrderPdfSubmission.id
                 }
                 title={
@@ -679,7 +732,7 @@ export const ShiftDetailView: React.FC<Props> = ({
                     ? 'Reopen the shift before regenerating the final PDF'
                     : undefined
                 }
-                onClick={() => void regenerateWorkOrderPdf()}
+                onClick={() => outdated ? setPdfWarning(true) : void regenerateWorkOrderPdf()}
                 className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
               >
                 <RotateCw

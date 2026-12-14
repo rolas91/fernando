@@ -44,6 +44,7 @@ export type AssignmentShift = {
   formTemplateIds?: string[];
   cancellationAcknowledgedAt?: string;
   cancellationNotificationId?: string;
+  pmApproved?: boolean;
   canManageWorkOrder?: boolean;
 };
 

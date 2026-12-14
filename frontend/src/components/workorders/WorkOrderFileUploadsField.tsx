@@ -1,3 +1,4 @@
+import { isProjectDocument } from '@/lib/projectDocuments';
 import { documentFileName } from '@/lib/documentFileName';
 import React, { useMemo, useRef, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
@@ -8,6 +9,8 @@ type WorkOrderFileUploadsFieldProps = {
   value: string[];
   onChange: (urls: string[]) => void;
   workOrderId?: string;
+  projectLibrary?: boolean;
+  projectDocuments?: string[];
   label?: string;
   helperText?: string;
 };
@@ -18,6 +21,8 @@ const WorkOrderFileUploadsField: React.FC<WorkOrderFileUploadsFieldProps> = ({
   value,
   onChange,
   workOrderId,
+  projectLibrary = false,
+  projectDocuments = [],
   label = 'File Uploads',
   helperText = 'Upload files. Each file is available immediately after upload.',
 }) => {
@@ -31,6 +36,12 @@ const WorkOrderFileUploadsField: React.FC<WorkOrderFileUploadsFieldProps> = ({
     [value],
   );
 
+  // A project can change while an assignment upload is in flight.
+  const latestFiles = useRef(files);
+  React.useEffect(() => {
+    latestFiles.current = files;
+  }, [files]);
+
   const handleSelectFiles = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
@@ -40,8 +51,8 @@ const WorkOrderFileUploadsField: React.FC<WorkOrderFileUploadsFieldProps> = ({
 
     setIsUploading(true);
     try {
-      const uploaded = await dbUploadWorkOrderFiles(nextFiles, workOrderId);
-      const nextUrls = [...files];
+      const uploaded = await dbUploadWorkOrderFiles(nextFiles, projectLibrary ? 'project-documents' : workOrderId);
+      const nextUrls = [...latestFiles.current];
       uploaded.forEach((item) => {
         if (!nextUrls.includes(item.url)) nextUrls.push(item.url);
       });
@@ -65,10 +76,14 @@ const WorkOrderFileUploadsField: React.FC<WorkOrderFileUploadsFieldProps> = ({
   };
 
   const handleRemoveFile = async (url: string) => {
+    if (projectLibrary || isProjectDocument(url)) {
+      onChange(files.filter((item) => item !== url));
+      return;
+    }
     setDeletingUrl(url);
     try {
       await dbDeleteWorkOrderFile(url);
-      onChange(files.filter((item) => item !== url));
+      onChange(latestFiles.current.filter((item) => item !== url));
       toast({ title: 'File removed' });
     } catch (error) {
       toast({
@@ -84,8 +99,26 @@ const WorkOrderFileUploadsField: React.FC<WorkOrderFileUploadsFieldProps> = ({
     }
   };
 
+  const uploads = files.filter((url) => !projectDocuments.includes(url));
   return (
     <div>
+      {projectDocuments.length > 0 && (
+        <fieldset className="mb-4 rounded-lg border border-gray-200 p-3" disabled={isUploading || !!deletingUrl}>
+          <legend className="px-1 text-xs font-semibold text-gray-700">Project documents</legend>
+          <p className="mb-2 text-xs text-gray-500">Select the files to include in this assignment only.</p>
+          {projectDocuments.map((url) => (
+            <div key={url} className="flex items-center gap-3 py-1 text-sm">
+              <label className="flex min-w-0 flex-1 items-center gap-2">
+                <input type="checkbox" checked={files.includes(url)}
+                  onChange={(event) => onChange(event.target.checked
+                    ? [...files, url] : files.filter((item) => item !== url))} />
+                <span className="break-all">{documentFileName(url)}</span>
+              </label>
+              <a href={url} target="_blank" rel="noreferrer" className="text-blue-700">View</a>
+            </div>
+          ))}
+        </fieldset>
+      )}
       <div className="flex items-center justify-between gap-3 mb-1.5">
         <label className="block text-xs font-semibold text-gray-600">
           {label}
@@ -113,14 +146,14 @@ const WorkOrderFileUploadsField: React.FC<WorkOrderFileUploadsFieldProps> = ({
       />
       <p className="text-[11px] text-gray-500 mb-2">{helperText}</p>
       <div className="rounded-xl border border-gray-200 bg-gray-50/70">
-        {files.length === 0 ? (
+        {uploads.length === 0 ? (
           <div className="flex items-center gap-2 px-3 py-3 text-sm text-gray-500">
             <Paperclip size={14} className="text-gray-400" />
             No files uploaded yet.
           </div>
         ) : (
           <div className="divide-y divide-gray-200">
-            {files.map((url) => {
+            {uploads.map((url) => {
               const fileName = getFileNameFromUrl(url);
               const isDeleting = deletingUrl === url;
               return (

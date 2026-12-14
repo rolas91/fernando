@@ -33,6 +33,7 @@ function qb(rows: Record<string, unknown>[]) {
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
     getMany: jest.fn().mockResolvedValue(rows),
   };
 }
@@ -116,6 +117,10 @@ describe('ShiftsQueryService', () => {
       workersRepo as never,
     );
     const result = await service.loadShiftsForWorkOrder('wo-1');
+    expect(rolesRepo.createQueryBuilder.mock.results[0].value.orderBy)
+      .toHaveBeenCalledWith('role.displayOrder', 'ASC', 'NULLS LAST');
+    expect(workersRepo.createQueryBuilder.mock.results[0].value.orderBy)
+      .toHaveBeenCalledWith('w.displayOrder', 'ASC', 'NULLS LAST');
 
     expect(shiftsRepo.find).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -53,7 +53,7 @@ export function collectShiftWorkerNotes(
       notes.push({
         id: `submission-${submission.id}`,
         workerId: submission.workerId,
-        date: submission.submittedAt.slice(0, 10),
+        date: text(submission.submittedAt).slice(0, 10) || '—',
         employeeNote: body,
         source: 'Work Order form',
       });

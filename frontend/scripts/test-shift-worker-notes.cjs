@@ -15,6 +15,13 @@ const submission = {
 const read = (submissions, timesheets = [], config) =>
   collectShiftWorkerNotes(wo, 'shift', submissions, timesheets, config);
 assert.equal(read([submission])[0].employeeNote, '1 roll 8? temp tape');
+for (const submittedAt of [null, undefined, '']) {
+  const notes = read([{ ...submission, id: 'undated', submittedAt }, submission]);
+  assert.equal(notes.length, 2);
+  assert.equal(notes[0].date, '—');
+  assert.equal(notes[0].employeeNote, submission.data.extra_work_details);
+  assert.equal(notes[1].date, '2026-12-01');
+}
 assert.equal(
   read([{ ...submission, data: { notes: 'General note' } }])[0].employeeNote,
   'General note',

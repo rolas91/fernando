@@ -346,11 +346,13 @@ describe('Dashboard and Reports scoped reads', () => {
           ],
         ]),
     );
+    const prepareTimesheets = jest.fn();
+    const prepareIncidents = jest.fn();
     const controller = new DashboardReadController(
       source,
       { loadShiftsForWorkOrders } as never,
-      { prepareForRead: async () => {} } as never,
-      { prepareForRead: async () => {} } as never,
+      { prepareDashboard: prepareTimesheets } as never,
+      { prepareDashboard: prepareIncidents } as never,
     );
     const result = await controller.read(
       {
@@ -361,6 +363,8 @@ describe('Dashboard and Reports scoped reads', () => {
       },
       req,
     );
+    expect(prepareTimesheets).toHaveBeenCalledTimes(1);
+    expect(prepareIncidents).toHaveBeenCalledTimes(1);
     expect(result.workOrders[0].shifts).toHaveLength(1);
     expect(result.assignedWorkerCount).toBe(3);
     expect(result.assignedWorkers).toHaveLength(1);
@@ -396,11 +400,11 @@ describe('Dashboard and Reports scoped reads', () => {
   });
   it('rejects unbounded activity windows and missing dashboard permissions', async () => {
     const reads = jest.spyOn(source, 'getRepository'),
-      prepareForRead = jest.fn();
+      prepareDashboard = jest.fn();
     const controller = new DashboardReadController(
       source,
       {} as never,
-      { prepareForRead } as never,
+      { prepareDashboard } as never,
       {} as never,
     );
     for (const query of [
@@ -424,6 +428,6 @@ describe('Dashboard and Reports scoped reads', () => {
       } as never),
     ).rejects.toThrow('source datasets');
     expect(reads).not.toHaveBeenCalled();
-    expect(prepareForRead).not.toHaveBeenCalled();
+    expect(prepareDashboard).not.toHaveBeenCalled();
   });
 });

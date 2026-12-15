@@ -48,7 +48,7 @@ export function useAppData(userId: string | undefined, page: PageView) {
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const results = useQueries({
     queries: APP_RESOURCES.map((resource) => ({
-      ...appResourceOptions(owner, resource, range),
+      ...appResourceOptions(owner, resource, range, page === 'dashboard'),
       enabled: Boolean(userId) && enabledResources.has(resource.key),
     })),
   });
@@ -80,6 +80,7 @@ export function useAppData(userId: string | undefined, page: PageView) {
     ];
   }
 
+  const dashboardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const refreshTable = useCallback(
     async (table: string) => {
       if (!userId || !active.current) return;
@@ -115,9 +116,15 @@ export function useAppData(userId: string | undefined, page: PageView) {
           'form_submissions',
         ].includes(table)
       ) {
-        const queryKey = [...appDataKey(owner, 'workOrders'), 'dashboard'];
-        await client.cancelQueries({ queryKey });
-        if (active.current) await client.invalidateQueries({ queryKey });
+        // Multiple tables change together on reconnect. Refresh the snapshot once.
+        if (dashboardTimer.current === undefined) {
+          dashboardTimer.current = setTimeout(() => {
+            dashboardTimer.current = undefined;
+            if (active.current) void client.invalidateQueries({
+              queryKey: [...appDataKey(owner, 'workOrders'), 'dashboard'],
+            });
+          }, 100);
+        }
       }
       if (
         [
@@ -198,8 +205,13 @@ export function useAppData(userId: string | undefined, page: PageView) {
       const resource = APP_RESOURCES.find((item) => item.table === table);
       if (!resource) return;
       const queryKey = appDataKey(owner, resource.key);
-      await client.cancelQueries({ queryKey });
-      if (active.current) await client.invalidateQueries({ queryKey });
+      const filters = {
+        queryKey,
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          resource.key !== 'workOrders' || query.queryKey[3] !== 'dashboard',
+      };
+      await client.cancelQueries(filters);
+      if (active.current) await client.invalidateQueries(filters);
     },
     [client, owner, userId],
   );
@@ -265,6 +277,8 @@ export function useAppData(userId: string | undefined, page: PageView) {
     return () => {
       active.current = false;
       timers.forEach(clearTimeout);
+      clearTimeout(dashboardTimer.current);
+      dashboardTimer.current = undefined;
       unsubscribe();
       void client.cancelQueries({ queryKey: appDataKey(owner) });
       client.removeQueries({ queryKey: appDataKey(owner) });

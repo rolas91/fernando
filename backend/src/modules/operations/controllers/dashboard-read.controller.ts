@@ -81,8 +81,8 @@ export class DashboardReadController {
       );
     const page = pageNumber(query.activityPage, 1, 10000000),
       limit = pageNumber(query.activityLimit, 25, 50);
-    await this.timesheets.prepareForRead();
-    await this.incidents.prepareForRead();
+    await this.timesheets.prepareDashboard();
+    await this.incidents.prepareDashboard();
     const orders = await this.source
       .getRepository(WorkOrder)
       .createQueryBuilder('wo')

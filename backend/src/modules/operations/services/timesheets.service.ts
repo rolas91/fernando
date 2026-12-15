@@ -42,8 +42,20 @@ export class TimesheetsService {
     private readonly shiftsWrite: WorkOrderShiftsWriteService,
   ) {}
 
-  async pendingSummary() {
-    await this.reconcileTimesheetSubmissions();
+  private dashboardSync?: Promise<void>;
+
+  prepareDashboard() {
+    // Share only ongoing work. A later refresh must see newly submitted forms.
+    return (this.dashboardSync ??= this.reconcileTimesheetSubmissions(
+      true,
+    ).finally(() => {
+      this.dashboardSync = undefined;
+    }));
+  }
+
+  async pendingSummary(dashboard = false) {
+    if (dashboard) await this.prepareDashboard();
+    else await this.reconcileTimesheetSubmissions();
     return {
       pending: await this.timesheetsRepo.count({
         where: { variant: 'internal', status: 'pending' },
@@ -611,17 +623,60 @@ export class TimesheetsService {
     return rows;
   }
 
-  private async reconcileTimesheetSubmissions() {
+  private async *dashboardBatches(templateIds: string[]) {
+    // Keep only ordered IDs in memory. Skip WO rows already synchronized at submission.
+    const ids = await this.formSubmissionsRepo
+      .createQueryBuilder('s')
+      .select('s.id', 'id')
+      .where('s.templateId IN (:...templateIds)', { templateIds })
+      .andWhere('s.status = :status', { status: 'submitted' })
+      .andWhere(
+        `NOT (left(s.id, 9) = 'fs_wo_ts_' AND
+        jsonb_typeof(s.data -> '_sourceWorkOrderSubmissionId') IS NOT DISTINCT FROM 'string')`,
+      )
+      .orderBy('s.submittedAt', 'ASC')
+      .addOrderBy('s.id', 'ASC')
+      .getRawMany<{ id: string }>();
+    for (let i = 0; i < ids.length; i += 20) {
+      yield await this.formSubmissionsRepo.find({
+        select: {
+          id: true,
+          data: true,
+          workOrderId: true,
+          shiftId: true,
+          projectId: true,
+        },
+        where: {
+          id: In(ids.slice(i, i + 20).map((row) => row.id)),
+          status: 'submitted',
+          templateId: In(templateIds),
+        },
+        order: { submittedAt: 'ASC', id: 'ASC' },
+      });
+    }
+  }
+
+  private async reconcileTimesheetSubmissions(dashboard = false) {
     const templates = await this.formTemplatesRepo.find();
     const templateIds = templates
       .filter((template) => this.isTimesheetTemplate(template))
       .map((template) => template.id);
     if (templateIds.length === 0) return;
 
+    if (dashboard) {
+      for await (const batch of this.dashboardBatches(templateIds)) {
+        await this.reconcileRows(batch);
+      }
+      return;
+    }
     const submissions = await this.formSubmissionsRepo.find({
       where: { templateId: In(templateIds), status: 'submitted' },
       order: { submittedAt: 'ASC' },
     });
+    await this.reconcileRows(submissions);
+  }
+
+  private async reconcileRows(submissions: FormSubmission[]) {
     for (const submission of submissions) {
       // The originating Work Order already synchronized these hours.
       if (

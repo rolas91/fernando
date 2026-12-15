@@ -20,6 +20,16 @@ export class IncidentsService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
+  private dashboardSync?: Promise<void>;
+
+  prepareDashboard() {
+    return (this.dashboardSync ??= this.reconcileIncidentSubmissions(
+      true,
+    ).finally(() => {
+      this.dashboardSync = undefined;
+    }));
+  }
+
   async prepareForRead() {
     await this.reconcileIncidentSubmissions();
   }
@@ -91,17 +101,29 @@ export class IncidentsService {
     return ['low', 'medium', 'high', 'critical'].includes(key) ? key : 'medium';
   }
 
-  private async reconcileIncidentSubmissions() {
+  private async reconcileIncidentSubmissions(dashboard = false) {
     const templates = await this.formTemplatesRepo.find();
     const incidentTemplateIds = templates
       .filter((template) => this.isIncidentTemplate(template))
       .map((template) => template.id);
     if (incidentTemplateIds.length === 0) return;
 
-    const submissions = await this.formSubmissionsRepo.find({
-      where: { templateId: In(incidentTemplateIds), status: 'submitted' },
-      order: { submittedAt: 'DESC' },
-    });
+    const submissions = dashboard
+      ? await this.formSubmissionsRepo
+          .createQueryBuilder('s')
+          .where('s.templateId IN (:...incidentTemplateIds)', {
+            incidentTemplateIds,
+          })
+          .andWhere('s.status = :status', { status: 'submitted' })
+          .andWhere(
+            "NOT EXISTS (SELECT 1 FROM incidents i WHERE i.id = left('inc_' || s.id, 64))",
+          )
+          .orderBy('s.submittedAt', 'DESC')
+          .getMany()
+      : await this.formSubmissionsRepo.find({
+          where: { templateId: In(incidentTemplateIds), status: 'submitted' },
+          order: { submittedAt: 'DESC' },
+        });
     if (submissions.length === 0) return;
 
     const existingIds = new Set(

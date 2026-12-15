@@ -282,6 +282,10 @@ test('timesheet badge uses a count response instead of downloading rows', async 
   global.fetch = async (url) => { assert.equal(url, '/api/paged/timesheets/summary'); return response({ pending: 12345 }); };
   const result = await options('alice', 'timesheetSummary').queryFn({ signal: new AbortController().signal });
   assert.equal(result.pending, 12345);
+  global.fetch = async (url) => { assert.equal(url, '/api/paged/timesheets/summary?view=dashboard'); return response({pending: 42}); };
+  const badge = cache.APP_RESOURCES.find(item => item.key === 'timesheetSummary');
+  const dashboard = cache.appResourceOptions('alice', badge, undefined, true);
+  assert.equal((await dashboard.queryFn({signal: new AbortController().signal})).pending, 42);
 });
 
 test('worker and project lists stay bounded and project sort is part of the server query', async () => {

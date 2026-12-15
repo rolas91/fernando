@@ -330,9 +330,13 @@ export class PagedListsController {
   }
 
   @Get(':resource/summary')
-  async summary(@Param('resource') resource: string) {
+  async summary(
+    @Param('resource') resource: string,
+    @Query('view') view?: string,
+  ) {
     if (resource !== 'timesheets')
       throw new BadRequestException('Unsupported resource summary.');
+    if (view === 'dashboard') return this.timesheets.pendingSummary(true);
     return this.timesheets.pendingSummary();
   }
 

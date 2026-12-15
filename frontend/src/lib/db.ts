@@ -258,8 +258,8 @@ export function fetchSubmissionCount(signal?: AbortSignal) { return request<{ to
 export function fetchSubmissionDetail(id: string, signal?: AbortSignal) { return request<FormSubmission>('/form-submissions/' + encodeURIComponent(id), { signal }); }
 export function fetchPayrollReport(filters: Record<string, string>, signal?: AbortSignal) { return request<PayrollReport>('/timesheets/reports/payroll?' + new URLSearchParams(filters), { signal }); }
 export function fetchPayrollExport(filters: Record<string, string>, signal?: AbortSignal) { return request<PayrollRow[]>('/timesheets/reports/payroll/export?' + new URLSearchParams(filters), { signal }); }
-export function fetchTimesheetSummary(signal?: AbortSignal) {
-  return request<{ pending: number }>('/paged/timesheets/summary', { signal });
+export function fetchTimesheetSummary(signal?: AbortSignal, dashboard = false) {
+  return request<{ pending: number }>(dashboard ? '/paged/timesheets/summary?view=dashboard' : '/paged/timesheets/summary', { signal });
 }
 export function fetchCatalogExport<T>(resource: string, filters: CatalogFilters, signal?: AbortSignal) {
   const params = new URLSearchParams();

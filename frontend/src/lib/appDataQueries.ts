@@ -218,12 +218,13 @@ export function appResourceOptions(
   userId: string,
   resource: (typeof APP_RESOURCES)[number],
   range?: AppDataRange,
+  dashboard = false,
 ) {
   return {
     queryKey: appDataKey(userId, resource.key, range),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<unknown> => {
       if (resource.key === 'timesheetSummary')
-        return fetchTimesheetSummary(signal);
+        return fetchTimesheetSummary(signal, dashboard);
       if (resource.key === 'settings') return fetchCompanySettings(signal);
       if (resource.key === 'availabilityRequests')
         return fetchAvailabilityRequests(signal);

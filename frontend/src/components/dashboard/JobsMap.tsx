@@ -5,6 +5,8 @@ import React, {
   useMemo,
   useRef,
 } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { addressKey, jobLocation, located, mergeLocations, missingLocations, type JobLocation as GeocodedJob } from '@/lib/jobLocations';
 import { useAppContext } from '@/contexts/AppContext';
 import {
   MapPin,
@@ -38,16 +40,6 @@ const GOOGLE_MAPS_API_KEY = String(
 
 function apiUrl(path: string) {
   return `${API_BASE}${API_PREFIX}${path}`;
-}
-
-interface GeocodedJob {
-  id: string;
-  name: string;
-  location: string;
-  city: string;
-  clientName: string;
-  lat: number | null;
-  lng: number | null;
 }
 
 function markerSvg(selected: boolean) {
@@ -356,7 +348,7 @@ function createLogoMarkerOverlay({
 }
 
 async function geocodeMissingInBrowser(jobs: GeocodedJob[]) {
-  if (!GOOGLE_MAPS_API_KEY || !jobs.some((job) => !job.lat || !job.lng)) {
+  if (!GOOGLE_MAPS_API_KEY || jobs.every(located)) {
     return jobs;
   }
   try {
@@ -365,7 +357,7 @@ async function geocodeMissingInBrowser(jobs: GeocodedJob[]) {
     const geocoder = new google.maps.Geocoder();
     const geocodeOne = (job: GeocodedJob) =>
       new Promise<GeocodedJob>((resolve) => {
-        if (job.lat && job.lng) {
+        if (located(job)) {
           resolve(job);
           return;
         }
@@ -410,8 +402,8 @@ function JobsGoogleMap({
       if (cancelled || !containerRef.current || !window.google?.maps) return;
       const bounds = new google.maps.LatLngBounds();
       const center = {
-        lat: jobs[0].lat || 37.7749,
-        lng: jobs[0].lng || -122.4194,
+        lat: jobs[0].lat ?? 37.7749,
+        lng: jobs[0].lng ?? -122.4194,
       };
 
       if (!mapRef.current) {
@@ -429,7 +421,7 @@ function JobsGoogleMap({
       markersRef.current = [];
 
       jobs.forEach((job) => {
-        if (!job.lat || !job.lng || !mapRef.current) return;
+        if (!located(job) || !mapRef.current) return;
         const position = { lat: job.lat, lng: job.lng };
         const selected = selectedJob?.id === job.id;
         const fallbackSize = selected ? 48 : 40;
@@ -484,11 +476,9 @@ function JobsGoogleMap({
 
 const JobsMap: React.FC<{ workOrders: WorkOrder[] }> = ({ workOrders }) => {
   const { projects, settings, getClientById, setCurrentPage } = useAppContext();
-  const [geocodedJobs, setGeocodedJobs] = useState<GeocodedJob[]>([]);
-  const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [selectedJob, setSelectedJob] = useState<GeocodedJob | null>(null);
-  const [mapError, setMapError] = useState(false);
+
 
   const activeJobs = useMemo(() => {
     return workOrders
@@ -497,61 +487,54 @@ const JobsMap: React.FC<{ workOrders: WorkOrder[] }> = ({ workOrders }) => {
         return {
           id: wo.id,
           name: wo.title || project?.name || wo.orderNumber || wo.id,
-          location: wo.assignmentAddress || project?.location || '',
-          city: wo.assignmentCity || project?.city || '',
+          ...jobLocation(wo, project),
           clientName: project
             ? getClientById(project.clientId)?.name || 'Unknown'
             : 'Unknown',
         };
       })
-      .filter((job) => job.location || job.city);
+      .filter((job) => located(job) || job.location || job.city);
   }, [workOrders, projects, getClientById]);
 
-  const geocodeJobs = useCallback(async () => {
-    setLoading(true);
-    setMapError(false);
-
-    try {
-      const locations = activeJobs;
-
-      const response = await fetch(apiUrl('/integrations/geocode-jobs'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locations }),
-      });
-      const data = await response.json();
-
-      if (data?.success && data.locations) {
-        const nextJobs = await geocodeMissingInBrowser(data.locations);
-        setGeocodedJobs(nextJobs);
-        setMapError(!nextJobs.some((job) => job.lat && job.lng));
-      } else {
-        const nextJobs = await geocodeMissingInBrowser(
-          locations.map((l) => ({ ...l, lat: null, lng: null })),
-        );
-        setGeocodedJobs(nextJobs);
-        setMapError(!nextJobs.some((job) => job.lat && job.lng));
+  const missing = useMemo(() => missingLocations(activeJobs), [activeJobs]);
+  const lookup = useQuery({
+    queryKey: ['dashboard-geocode', missing.map(addressKey).sort()],
+    enabled: missing.length > 0,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+    queryFn: async () => {
+      if (!missing.length) return [];
+      const locations = missing.map(({ id, name, location, city, clientName }) =>
+        ({ id, name, location, city, clientName }));
+      let jobs = missing;
+      try {
+        const response = await fetch(apiUrl('/integrations/geocode-jobs'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ locations }),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data?.success && Array.isArray(data.locations))
+            jobs = mergeLocations(missing, data.locations);
+        }
+      } catch {
+        // The browser can still resolve addresses when the provider is unavailable.
       }
-    } catch (err) {
-      console.error('Geocoding failed:', err);
-      const nextJobs = await geocodeMissingInBrowser(
-        activeJobs.map((job) => ({ ...job, lat: null, lng: null })),
-      );
-      setGeocodedJobs(nextJobs);
-      setMapError(!nextJobs.some((job) => job.lat && job.lng));
-    } finally {
-      setLoading(false);
-    }
-  }, [activeJobs]);
-
-  useEffect(() => {
-    geocodeJobs();
-  }, [geocodeJobs]);
-
-  const jobsWithCoords = useMemo(
-    () => geocodedJobs.filter((job) => job.lat && job.lng),
-    [geocodedJobs],
+      return geocodeMissingInBrowser(jobs);
+    },
+  });
+  const geocodedJobs = useMemo(
+    () => mergeLocations(activeJobs, lookup.data ?? []),
+    [activeJobs, lookup.data],
   );
+  const jobsWithCoords = useMemo(() => geocodedJobs.filter(located), [geocodedJobs]);
+  const loading = lookup.isFetching && !jobsWithCoords.length;
+  const mapError = !loading && !!activeJobs.length && !jobsWithCoords.length;
+  const toggleJob = useCallback((job: GeocodedJob) => {
+    setSelectedJob(current => current?.id === job.id ? null : job);
+  }, []);
   const markerLogoUrl = useMemo(() => {
     const logo = settings.logo?.trim();
     return logo ? publicFileUrl(logo) : '';
@@ -584,8 +567,8 @@ const JobsMap: React.FC<{ workOrders: WorkOrder[] }> = ({ workOrders }) => {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={geocodeJobs}
-              disabled={loading}
+              onClick={() => void lookup.refetch()}
+              disabled={lookup.isFetching || !missing.length}
               className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
               title="Refresh map"
             >
@@ -631,9 +614,7 @@ const JobsMap: React.FC<{ workOrders: WorkOrder[] }> = ({ workOrders }) => {
                     jobs={jobsWithCoords}
                     selectedJob={selectedJob}
                     markerLogoUrl={markerLogoUrl}
-                    onSelect={(job) => {
-                      setSelectedJob(selectedJob?.id === job.id ? null : job);
-                    }}
+                    onSelect={toggleJob}
                   />
                 ) : (
                   <div className="absolute inset-0 bg-[linear-gradient(30deg,#edf7ff_0%,#ecfdf5_50%,#f8fafc_100%)]">

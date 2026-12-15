@@ -25,7 +25,7 @@ type GeocodeInput = {
   name: string;
   location: string;
   city: string;
-  status: string;
+  status?: string;
   clientName: string;
 };
 

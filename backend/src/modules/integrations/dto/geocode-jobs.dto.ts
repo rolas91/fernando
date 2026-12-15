@@ -19,9 +19,10 @@ export class GeocodeJobLocationDto {
   @IsString()
   city: string;
 
-  @ApiProperty({ example: 'confirmed' })
+  @ApiProperty({ example: 'confirmed', required: false })
+  @IsOptional()
   @IsString()
-  status: string;
+  status?: string;
 
   @ApiProperty({ example: 'City of San Francisco' })
   @IsString()

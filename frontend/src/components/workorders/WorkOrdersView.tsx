@@ -1,3 +1,4 @@
+import { RequesterFields } from '../shared/RequesterFields';
 import { documentsForProject } from '@/lib/projectDocuments';
 import type { NavigationPoint } from '@/lib/navigationPoint';
 import TableLoading from '@/components/shared/TableLoading';
@@ -196,7 +197,7 @@ const localDateString = (date: Date) => {
 const startOfWeek = (date: Date) => {
   const d = new Date(date);
   d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() - d.getDay());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d;
 };
 
@@ -295,6 +296,9 @@ const WorkOrdersView: React.FC = () => {
     startDate: '',
     endDate: '',
     notes: '',
+    requesterName: '',
+    contactPhoneNumber: '',
+    contactEmail: '',
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
@@ -617,7 +621,7 @@ const WorkOrdersView: React.FC = () => {
   const goToToday = () => {
     const d = new Date();
     if (calendarMode !== 'day') {
-      d.setDate(d.getDate() - d.getDay());
+      d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     }
     setCalendarDate(d);
   };
@@ -643,6 +647,9 @@ const WorkOrdersView: React.FC = () => {
       startDate: wo.startDate,
       endDate: wo.endDate,
       notes: wo.notes || '',
+      requesterName: wo.requesterName || '',
+      contactPhoneNumber: wo.contactPhoneNumber || '',
+      contactEmail: wo.contactEmail || '',
       dispatchNote: wo.dispatchNote || '',
       fileUploads: [...(wo.fileUploads || [])],
       assignmentAddress: wo.assignmentAddress ?? '',
@@ -693,6 +700,9 @@ const WorkOrdersView: React.FC = () => {
         startDate: editWOForm.startDate,
         endDate: editWOForm.endDate,
         notes: editWOForm.notes.trim(),
+        requesterName: editWOForm.requesterName.trim(),
+        contactPhoneNumber: editWOForm.contactPhoneNumber.trim(),
+        contactEmail: editWOForm.contactEmail.trim(),
         dispatchNote: editWOForm.dispatchNote.trim(),
         fileUploads: editWOForm.fileUploads,
         assignmentAddress: editWOForm.assignmentAddress.trim(),
@@ -1823,6 +1833,10 @@ const WorkOrdersView: React.FC = () => {
                   />
                 </div>
               </div>
+              <RequesterFields
+                value={editWOForm}
+                onChange={(change) => setEditWOForm((prev) => ({ ...prev, ...change }))}
+              />
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
                   Dispatch Note
@@ -2054,6 +2068,9 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     endDate: endDateDefault,
     repeatDays: [true, true, true, true, true, false, false],
     notes: '',
+    requesterName: '',
+    contactPhoneNumber: '',
+    contactEmail: '',
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
@@ -2496,8 +2513,16 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       status: 'pending',
       startDate,
       endDate,
-      shifts,
+      shifts: shifts.map((shift) => ({
+        ...shift,
+        requesterName: form.requesterName.trim(),
+        requesterPhone: form.contactPhoneNumber.trim(),
+        requesterEmail: form.contactEmail.trim(),
+      })),
       notes: form.notes,
+      requesterName: form.requesterName.trim(),
+      contactPhoneNumber: form.contactPhoneNumber.trim(),
+      contactEmail: form.contactEmail.trim(),
       dispatchNote: form.dispatchNote.trim(),
       fileUploads: form.fileUploads,
       assignmentAddress: form.assignmentAddress.trim(),
@@ -2737,6 +2762,10 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   />
                 </div>
               </div>
+              <RequesterFields
+                value={form}
+                onChange={(change) => setForm((prev) => ({ ...prev, ...change }))}
+              />
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
                   Dispatch Note

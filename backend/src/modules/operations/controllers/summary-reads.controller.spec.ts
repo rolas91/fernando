@@ -201,7 +201,7 @@ describe('Dashboard and Reports scoped reads', () => {
       actor,
     );
   });
-  it.each([10, 25, 50])(
+  it.each([10, 25, 50, 100, 200])(
     'keeps full report cards with %i rows per page',
     async (limit) => {
       const { controller } = reportSetup();
@@ -210,12 +210,12 @@ describe('Dashboard and Reports scoped reads', () => {
           from: '2026-11-01',
           to: '2026-11-06',
           section: 'worker_hours',
-          page: '2',
+          page: limit > 80 ? '1' : '2',
           limit: String(limit),
         },
         req,
       );
-      expect(result.workerHours).toHaveLength(Math.min(limit, 80 - limit));
+      expect(result.workerHours).toHaveLength(limit > 80 ? 80 : Math.min(limit, 80 - limit));
       expect(result.meta.total).toBe(80);
       expect(result.totalHours).toBe(640);
       expect(result.workerTotals.pay).toBe(12800);

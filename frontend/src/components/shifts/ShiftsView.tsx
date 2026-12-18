@@ -45,7 +45,7 @@ const relativeWeekRange = (weekOffset: number) => {
     today.getDate(),
     12,
   );
-  start.setDate(start.getDate() - start.getDay() + weekOffset * 7);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + weekOffset * 7);
   const end = new Date(start);
   end.setDate(start.getDate() + 6);
   return { start: localDateValue(start), end: localDateValue(end) };

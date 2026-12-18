@@ -43,6 +43,15 @@ export class FormSubmissionsController {
     return res.send(pdf);
   }
 
+  @Patch(':id/office-notes')
+  saveOfficeNotes(
+    @Param('id') id: string,
+    @Body() body: { notes: string; previousNotes: string },
+    @Req() req: ReqWithOpsUser,
+  ) {
+    return this.service.saveOfficeNotes(id, body?.notes, body?.previousNotes, req.user);
+  }
+
   @Post(':id/regenerate-pdf')
   regeneratePdf(@Param('id') id: string, @Req() req: ReqWithOpsUser) {
     return this.service.regeneratePdf(id, req.user);

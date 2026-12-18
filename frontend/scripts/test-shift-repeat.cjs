@@ -110,3 +110,45 @@ assert.deepEqual(
 console.log(
   `Shift repeat: ${combinations} legacy combinations and next-week boundary cases passed.`,
 );
+
+// Verify the calendar opens an unsaved copy, so closing it never writes a shift.
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const calendar = fs.readFileSync(
+  path.join(__dirname, '../src/components/scheduler/SchedulerCalendarView.tsx'),
+  'utf8',
+);
+const handler = calendar.slice(
+  calendar.indexOf('const handleDuplicateShift ='),
+  calendar.indexOf('const handleMoveShift ='),
+);
+const { prepareShiftDuplicate } = load('components/scheduler/shiftConfirmation.ts', {
+  '@/lib/shiftDate': {},
+});
+const originalShift = {
+  id: 'source', date: '2026-12-14', shiftName: 'Day',
+  roles: [{ id: 'role', assignedWorkers: ['worker'] }],
+};
+const assignment = { id: 'assignment', shifts: [originalShift] };
+let draft;
+const deps = {
+  prepareShiftDuplicate,
+  getRoleRequiredCertificationIds: () => [],
+  workOrders: [assignment],
+  setEditingShift: (value) => { draft = value; },
+  useCallback: (callback) => callback,
+};
+const script = ts.transpileModule(handler, {
+  compilerOptions: { target: ts.ScriptTarget.ES2020 },
+}).outputText;
+const duplicate = new Function(...Object.keys(deps), script + 'return handleDuplicateShift;')(...Object.values(deps));
+duplicate(originalShift, assignment.id);
+assert.equal(assignment.shifts.length, 1);
+assert.match(draft.shift.id, /^draft_new_copy_/);
+assert.notEqual(draft.shift.roles[0].id, originalShift.roles[0].id);
+assert.deepEqual(
+  getShiftRepeatDates(draft.shift.date, '2026-12-14', { 2: true }, { 1: true }),
+  ['2026-12-14', '2026-12-15', '2026-12-21'],
+);
+console.log('Duplicate draft and selection across two weeks passed.');

@@ -112,7 +112,7 @@ export class PayrollReportController {
     const weekStart = new Date(anchor);
     weekStart.setUTCDate(
       anchor.getUTCDate() -
-        anchor.getUTCDay() -
+        ((anchor.getUTCDay() + 6) % 7) -
         (rangeMode === 'last_week' ? 7 : 0),
     );
     const weekEnd = new Date(weekStart);
@@ -226,7 +226,7 @@ export class PayrollReportController {
       projectFilter,
       workerFilter,
       page,
-      limit: pageNumber(query.limit, 7, 50),
+      limit: pageNumber(query.limit, 7, 200),
     });
     // The sidebar needs only the labels for its three recent entries per worker.
     const recentIds = new Set(

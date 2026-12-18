@@ -86,7 +86,7 @@ export class PagedListsController {
     const limit = pageNumber(
       limitValue,
       Object.prototype.hasOwnProperty.call(CATALOG_FIELDS, resource) ? 25 : 10,
-      100,
+      200,
     );
     if (resource === 'form-submissions') {
       const result = await this.submissions.findPaged(

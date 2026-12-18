@@ -182,7 +182,7 @@ export function calculatePayroll(input: PayrollInput) {
     );
 
     const startOfWeek = new Date(todayAtNoon);
-    startOfWeek.setDate(todayAtNoon.getDate() - todayAtNoon.getDay());
+    startOfWeek.setDate(todayAtNoon.getDate() - ((todayAtNoon.getDay() + 6) % 7));
     const endOfWeek = new Date(startOfWeek);
     endOfWeek.setDate(startOfWeek.getDate() + 6);
 

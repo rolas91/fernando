@@ -19,3 +19,16 @@ test('single-shift mobile preview matches the backend weekday and weekend policy
   assert.equal(context.calculateTimesheetHours({ ...row, shiftDate: '2026-10-18' }).dt, 5);
   assert.equal(row.endTime, '13:00');
 });
+
+test('No Lunch credit appears as OT from the configured effective date', () => {
+  const row = { startTime: '07:00', endTime: '15:00', shiftDate: '2026-12-16', lunchTaken: false };
+  const settings = { overtimeRules: {
+    noLunchCreditEnabled: true, noLunchCreditMinimumHours: 7, noLunchCreditHours: 1,
+    noLunchCreditTarget: 'ot', noLunchCreditEffectiveDate: '2026-12-16',
+  } };
+  const hours = context.calculateTimesheetHours(row, settings);
+  assert.equal(hours.st, 8);
+  assert.equal(hours.ot, 1);
+  assert.equal(context.calculateTimesheetHours({ ...row, shiftDate: '2026-12-15' }, settings).ot, 0);
+  assert.equal(context.calculateTimesheetHours({ ...row, lunchTaken: true }, settings).ot, 0);
+});

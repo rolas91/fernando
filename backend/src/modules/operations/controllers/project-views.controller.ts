@@ -129,7 +129,7 @@ export class ProjectViewsController {
       'workers.read',
     ]);
     const page = pageNumber(pageValue, 1, 10000000),
-      limit = pageNumber(limitValue, 25, 50);
+      limit = pageNumber(limitValue, 25, 200);
     const project = await this.source
       .getRepository(Project)
       .findOne({ where: { id } });

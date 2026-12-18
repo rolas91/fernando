@@ -1161,6 +1161,13 @@ export async function dbPreviewWorkOrderPdfBuilder(
   return res.blob();
 }
 
+export function dbSaveWorkOrderNotes(id: string, notes: string, previousNotes: string) {
+  return request<FormSubmission>(
+    '/form-submissions/' + encodeURIComponent(id) + '/office-notes',
+    { method: 'PATCH', body: JSON.stringify({ notes, previousNotes }) },
+  );
+}
+
 export async function dbRegenerateFormSubmissionPdf(id: string) {
   return request<FormSubmission>(
     `/form-submissions/${encodeURIComponent(id)}/regenerate-pdf`,

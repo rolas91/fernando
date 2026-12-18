@@ -1,3 +1,4 @@
+import { RequesterFields } from '../shared/RequesterFields';
 import { notificationLocation } from '@/lib/navigationPoint';
 import type { NavigationPoint } from '@/lib/navigationPoint';
 import DataPagination from '@/components/shared/DataPagination';
@@ -651,6 +652,9 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
     startDate: '',
     endDate: '',
     notes: '',
+    requesterName: '',
+    contactPhoneNumber: '',
+    contactEmail: '',
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
@@ -1309,6 +1313,9 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
       const newShift: Shift = {
         id: `s_cal_${Date.now()}`,
         workOrderId: woId,
+        requesterName: wo.requesterName,
+        requesterPhone: wo.contactPhoneNumber,
+        requesterEmail: wo.contactEmail,
         shiftName: payload.shiftName.trim(),
         shiftTemplateId: payload.shiftTemplateId || undefined,
         defaultRoleStartTime: payload.defaultRoleStartTime || shiftStartTime,
@@ -1400,10 +1407,10 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
   );
 
   const handleDuplicateShift = useCallback(
-    async (shift: Shift, woId: string) => {
+    (shift: Shift, woId: string) => {
       const wo = workOrders.find((w) => w.id === woId);
       if (!wo) return;
-      const duplicateId = `s_dup_${Date.now()}`;
+      const duplicateId = `draft_new_copy_${Date.now()}`;
       const newShift = prepareShiftDuplicate(
         shift,
         {
@@ -1422,37 +1429,9 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
         },
         wo.shifts.map((item) => item.shiftName),
       );
-      const sourceIndex = wo.shifts.findIndex((item) => item.id === shift.id);
-      const nextShifts = [...wo.shifts];
-      nextShifts.splice(
-        sourceIndex >= 0 ? sourceIndex + 1 : nextShifts.length,
-        0,
-        newShift,
-      );
-      try {
-        await updateWorkOrder(woId, { shifts: nextShifts });
-        setEditingShift({ shift: newShift, woId });
-        toast({
-          title: 'Shift Duplicated',
-          description:
-            'The copy was placed below the original with the same date.',
-        });
-      } catch (error) {
-        toast({
-          title: 'Could not duplicate shift',
-          description:
-            error instanceof Error ? error.message : 'Please try again.',
-          variant: 'destructive',
-        });
-      }
+      setEditingShift({ shift: newShift, woId });
     },
-    [
-      workOrders,
-      updateWorkOrder,
-      toast,
-      effectiveShiftStatuses,
-      completedShiftKeys,
-    ],
+    [workOrders],
   );
 
   const handleMoveShift = useCallback(
@@ -1537,6 +1516,9 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
       startDate: wo.startDate,
       endDate: wo.endDate,
       notes: wo.notes || '',
+      requesterName: wo.requesterName || '',
+      contactPhoneNumber: wo.contactPhoneNumber || '',
+      contactEmail: wo.contactEmail || '',
       dispatchNote: wo.dispatchNote || '',
       fileUploads: [...(wo.fileUploads || [])],
       assignmentAddress: wo.assignmentAddress ?? '',
@@ -1617,6 +1599,9 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
       startDate: editWOForm.startDate,
       endDate: editWOForm.endDate,
       notes: editWOForm.notes.trim(),
+      requesterName: editWOForm.requesterName.trim(),
+      contactPhoneNumber: editWOForm.contactPhoneNumber.trim(),
+      contactEmail: editWOForm.contactEmail.trim(),
       dispatchNote: editWOForm.dispatchNote.trim(),
       fileUploads: editWOForm.fileUploads,
       assignmentAddress: editWOForm.assignmentAddress.trim(),
@@ -3485,6 +3470,10 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
                   />
                 </div>
               </div>
+              <RequesterFields
+                value={editWOForm}
+                onChange={(change) => setEditWOForm((prev) => ({ ...prev, ...change }))}
+              />
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
                   Dispatch Note
@@ -4276,14 +4265,15 @@ const EditShiftModal: React.FC<{
   const [crossStreetLocationDetail, setCrossStreetLocationDetail] = useState(
     shift.crossStreetLocationDetail || '',
   );
+  const isNewShiftDraft = shift.id.startsWith('draft_new_');
   const [shiftRequesterName, setShiftRequesterName] = useState(
-    shift.requesterName || wo?.requesterName || '',
+    shift.requesterName || (isNewShiftDraft ? wo?.requesterName : '') || '',
   );
   const [shiftRequesterPhone, setShiftRequesterPhone] = useState(
-    shift.requesterPhone || '',
+    shift.requesterPhone || (isNewShiftDraft ? wo?.contactPhoneNumber : '') || '',
   );
   const [shiftRequesterEmail, setShiftRequesterEmail] = useState(
-    shift.requesterEmail || '',
+    shift.requesterEmail || (isNewShiftDraft ? wo?.contactEmail : '') || '',
   );
   const [visibleDocumentTypes, setVisibleDocumentTypes] = useState<string[]>(
     shift.visibleDocumentTypes || [],
@@ -4312,9 +4302,9 @@ const EditShiftModal: React.FC<{
     shift.defaultRoleStartTime || shift.startTime,
   );
   const [draggingWorkerId, setDraggingWorkerId] = useState<string | null>(null);
-  const isNewShiftDraft = shift.id.startsWith('draft_new_');
   const today = getLocalDateString();
-  const [repeatForWeek, setRepeatForWeek] = useState(false);
+  const isDuplicate = shift.id.startsWith('draft_new_copy_');
+  const [repeatForWeek, setRepeatForWeek] = useState(isDuplicate);
   const [repeatDays, setRepeatDays] = useState<Record<number, boolean>>({});
   const [repeatNextWeek, setRepeatNextWeek] = useState(false);
   const [nextWeekDays, setNextWeekDays] = useState<Record<number, boolean>>({});
@@ -4507,7 +4497,7 @@ const EditShiftModal: React.FC<{
   const handleSave = async () => {
     if (isLocked) return;
     const saveDate = getLocalDateString();
-    if (isNewShiftDraft && shiftDate < saveDate) {
+    if (isNewShiftDraft && (!shiftDate || shiftDate < saveDate)) {
       toast({
         title: 'Date Locked',
         description: 'Cannot create shifts on past dates.',
@@ -4931,7 +4921,7 @@ const EditShiftModal: React.FC<{
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
               <h2 className="text-base font-bold text-gray-800">
-                {isNewShiftDraft ? 'New Shift' : 'Edit Shift'}
+                {isDuplicate ? 'Duplicate Shift' : isNewShiftDraft ? 'New Shift' : 'Edit Shift'}
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">
                 {project?.name} -{' '}
@@ -5611,7 +5601,7 @@ const EditShiftModal: React.FC<{
                 Repeat this shift for the rest of the week
               </span>
             </label>
-            {repeatForWeek &&
+            {repeatForWeek && shiftDate &&
               (() => {
                 const weeks = getShiftRepeatWeeks(shiftDate);
                 const dayNames = [
@@ -5768,7 +5758,7 @@ const EditShiftModal: React.FC<{
           </button>
           {(() => {
             const repeatCount = (() => {
-              if (!isNewShiftDraft || !repeatForWeek) return 0;
+              if (!isNewShiftDraft || !repeatForWeek || !shiftDate) return 0;
               return getShiftRepeatDates(
                 shiftDate,
                 today,

@@ -88,7 +88,7 @@ describe('payroll report contract', () => {
     expect(sql).not.toContain('t.signature');
     expect(query.mock.calls[1][1]).toEqual([null, null]);
   });
-  it.each([10, 25, 50])(
+  it.each([10, 25, 50, 100, 200])(
     'keeps payroll totals independent of a %i row limit',
     async (limit) => {
       const { controller } = setup();
@@ -103,8 +103,8 @@ describe('payroll report contract', () => {
     },
   );
   it.each([
-    ['week', '2026-11-01', '2026-11-07'],
-    ['last_week', '2026-10-25', '2026-10-31'],
+    ['week', '2026-11-02', '2026-11-08'],
+    ['last_week', '2026-10-26', '2026-11-01'],
     ['custom', '2026-10-01', '2026-10-04'],
   ])(
     'binds %s date limits before loading payroll inputs',
@@ -123,6 +123,15 @@ describe('payroll report contract', () => {
       expect(query.mock.calls[1][0]).toContain('t.date >= $1::date');
     },
   );
+  it.each([
+    ['2026-12-13', 'week', '2026-12-07', '2026-12-13'],
+    ['2026-12-16', 'last_week', '2026-12-07', '2026-12-13'],
+    ['2026-12-16', 'week', '2026-12-14', '2026-12-20'],
+  ])('uses Monday through Sunday for %s (%s)', async (today, rangeMode, start, end) => {
+    const { controller, query } = setup();
+    await controller.list({ today, rangeMode }, request);
+    expect(query.mock.calls[1][1]).toEqual([start, end]);
+  });
   it('exports all filtered rows, independently of visible page', async () => {
     const { controller } = setup();
     expect(

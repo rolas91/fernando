@@ -594,6 +594,7 @@ export interface FormSubmission {
   data: Record<string, any>;
   status: string;
   pdfUrl?: string;
+  officeNotes?: string;
   pdfDirtyToken?: string | null;
 }
 

@@ -38,6 +38,9 @@ export class FormSubmission {
   @Column({ name: 'pdf_url', type: 'text', default: '' })
   pdfUrl: string;
 
+  @Column({ name: 'office_notes', type: 'text', default: '' })
+  officeNotes?: string;
+
   @Column({ name: 'pdf_dirty_token', type: 'uuid', nullable: true })
   pdfDirtyToken?: string | null;
 

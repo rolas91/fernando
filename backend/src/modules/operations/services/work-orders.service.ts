@@ -1,3 +1,4 @@
+import { changedPdfShiftIds } from '../utils/work-order-pdf-changes';
 import { confirmedPoint, mobileDestination, prepareShiftPoints } from '../utils/navigation-point';
 import {
   normalizeWorkOrderListRange,
@@ -759,7 +760,7 @@ This is an automated notification from DR Traffic Control.`;
 
     if (query.page && query.page > 0) {
       const page = Math.max(1, Math.trunc(query.page));
-      const limit = Math.min(100, Math.max(1, Math.trunc(query.limit || 20)));
+      const limit = Math.min(200, Math.max(1, Math.trunc(query.limit || 20)));
       const filter = query.filter || 'all';
       const serverToday = new Date();
       const serverTodayKey = `${serverToday.getFullYear()}-${String(serverToday.getMonth() + 1).padStart(2, '0')}-${String(serverToday.getDate()).padStart(2, '0')}`;
@@ -2306,6 +2307,20 @@ This is an automated notification from DR Traffic Control.`;
     }
   }
 
+  private inheritRequester(
+    shifts: Record<string, unknown>[],
+    assignment: Pick<CreateWorkOrderDto, 'requesterName' | 'contactPhoneNumber' | 'contactEmail'>,
+    previous: Record<string, unknown>[] = [],
+  ) {
+    const existing = new Set(previous.map((shift) => shift.id));
+    for (const shift of shifts) {
+      if (existing.has(shift.id)) continue;
+      if (assignment.requesterName) shift.requesterName ??= assignment.requesterName;
+      if (assignment.contactPhoneNumber) shift.requesterPhone ??= assignment.contactPhoneNumber;
+      if (assignment.contactEmail) shift.requesterEmail ??= assignment.contactEmail;
+    }
+  }
+
   async create(dto: CreateWorkOrderDto, actor?: UserAccessContext) {
     await this.applyProjectAssignmentDateBounds(
       dto.projectId,
@@ -2314,6 +2329,7 @@ This is an automated notification from DR Traffic Control.`;
     );
 
     const shifts = normalizeWorkOrderShifts(dto.shifts);
+    this.inheritRequester(shifts, dto);
     prepareShiftPoints(shifts);
     if (dto.navigationPoint) dto.navigationPoint = confirmedPoint(dto);
     this.assertWorkOrderDelegationChangesAllowed(actor, [], shifts);
@@ -2388,6 +2404,7 @@ This is an automated notification from DR Traffic Control.`;
         id,
         completedShiftKeys,
       );
+      this.inheritRequester(dto.shifts, { ...workOrder, ...dto }, previousShiftsSnapshot);
       prepareShiftPoints(dto.shifts, previousShiftsSnapshot);
       this.assertPmApprovedShiftsUnchanged(previousShiftsSnapshot, dto.shifts);
       this.assertCompletedShiftsUnchanged(
@@ -2477,6 +2494,7 @@ This is an automated notification from DR Traffic Control.`;
       await this.shiftsWrite.replaceShiftsForWorkOrder(
         saved.id,
         WorkOrderShiftsWriteService.fromJson(saved.id, saved.shifts),
+        changedPdfShiftIds(previousShiftsSnapshot, saved.shifts ?? []),
       );
     }
     await this.refreshShifts(saved);
@@ -2631,9 +2649,9 @@ This is an automated notification from DR Traffic Control.`;
         addressState: payload.addressState,
         addressZipCode: payload.addressZipCode,
         addressCountry: payload.addressCountry,
-        requesterName: payload.requesterName,
-        requesterPhone: payload.requesterPhone,
-        requesterEmail: payload.requesterEmail,
+        requesterName: payload.requesterName ?? workOrder.requesterName,
+        requesterPhone: payload.requesterPhone ?? workOrder.contactPhoneNumber,
+        requesterEmail: payload.requesterEmail ?? workOrder.contactEmail,
         visibleDocumentTypes: payload.visibleDocumentTypes || [],
         formTemplateIds: this.normalizeTextArray(payload.formTemplateIds),
         notes: payload.notes,

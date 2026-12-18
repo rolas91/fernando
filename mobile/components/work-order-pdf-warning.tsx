@@ -38,14 +38,14 @@ export function WorkOrderPdfWarning({ submission, token, allowed, onClose }: {
             <View className="flex-row items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
               <Ionicons name="document-text-outline" size={30} color="#b45309" />
               <Text className="flex-1 font-bold leading-5 text-amber-900">
-                {allowed ? 'Resubmit to update the PDF. No email will be sent.' : 'Ask an authorized supervisor to update the PDF.'}
+                {allowed ? 'Regenerate the PDF with the latest changes. No email will be sent.' : 'Ask an authorized supervisor to update the PDF.'}
               </Text>
             </View>
             {regenerate.error && <Text accessibilityRole="alert" className="text-red-700">{regenerate.error.message || 'Unable to regenerate. Please retry.'}</Text>}
             {allowed && <Pressable accessibilityRole="button" disabled={regenerate.isPending} onPress={() => regenerate.mutate()}
               className="flex-row items-center justify-center gap-2 rounded-xl bg-red-700 p-4">
               <Ionicons name="refresh" size={22} color="white" />
-              <Text className="text-base font-bold text-white">{regenerate.isPending ? 'Regenerating…' : 'Resubmit Work Order'}</Text>
+              <Text className="text-base font-bold text-white">{regenerate.isPending ? 'Regenerating…' : 'Regenerate PDF'}</Text>
             </Pressable>}
             <Pressable accessibilityRole="button" disabled={regenerate.isPending} onPress={close} className="rounded-xl border border-slate-300 p-4">
               <Text className="text-center text-base font-bold text-slate-900">Close</Text>

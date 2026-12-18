@@ -18,6 +18,18 @@ for(const name of ['scheduler/SchedulerCalendarView','scheduler/AssignmentDetail
  const after=read('../src/components/'+name+'.tsx');
  // The navigation pin travels alongside the existing assignment coordinates.
  const expected=before.map(callback=>callback
+   // New shifts inherit the same contacts that the assignment editor saves.
+   .replace(/^( +)shiftName: payload.shiftName.trim\(\),/m,
+     '$1requesterName: wo.requesterName,\n$1requesterPhone: wo.contactPhoneNumber,\n$1requesterEmail: wo.contactEmail,\n$&')
+   .replace(/^( +)dispatchNote: wo.dispatchNote \|\| '',/m,
+     "$1requesterName: wo.requesterName || '',\n$1contactPhoneNumber: wo.contactPhoneNumber || '',\n$1contactEmail: wo.contactEmail || '',\n$&")
+   .replace(/^( +)dispatchNote: editWOForm.dispatchNote.trim\(\),/m,
+     '$1requesterName: editWOForm.requesterName.trim(),\n$1contactPhoneNumber: editWOForm.contactPhoneNumber.trim(),\n$1contactEmail: editWOForm.contactEmail.trim(),\n$&')
+   // Opening a copy must not persist it. test-shift-repeat exercises the draft.
+   .replace('handleDuplicateShift = useCallback(async ', 'handleDuplicateShift = useCallback(')
+   .replace('const duplicateId = `s_dup_', 'const duplicateId = `draft_new_copy_')
+   .replace(/    const sourceIndex = wo\.shifts\.findIndex[\s\S]*?await updateWorkOrder\(woId, \{ shifts: nextShifts \}\);[\s\S]*completedShiftKeys,\s*\]\)$/,
+     '    setEditingShift({ shift: newShift, woId });\n}, [workOrders])')
    .replace('const activeShiftTemplate = activeWorkerRoleNames[0];', 'const activeShiftTemplate = defaultAssignmentRole(activeWorkerRoleNames);')
    .replace(/^( +)latitude: (wo|editWOForm)\.latitude/gm,'$1navigationPoint: $2.navigationPoint,\n$&')
    // Notifications now include the complete intersection and meeting instructions.
@@ -43,4 +55,4 @@ assert.deepEqual([...build(submissions,templates,orders)],['wo:done']);
 assert.deepEqual([...build(minimal,templates,orders)],[...build(submissions,templates,orders)]);
 const calendar=fs.readFileSync(path.join(__dirname,'../src/components/scheduler/SchedulerCalendarView.tsx'),'utf8');
 assert(calendar.includes('if (!submissionIndex.data) return <DocumentReadNotice'),'Never unlock controls with missing completion data');
-console.log(callbacks+' action callbacks unchanged; compact completion matches legacy required-form rules.');
+console.log(callbacks+' action callbacks checked; compact completion matches legacy required-form rules.');

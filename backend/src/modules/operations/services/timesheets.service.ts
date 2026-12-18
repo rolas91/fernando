@@ -5,7 +5,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'node:crypto';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
+import { WorkOrderShift } from '../../../entities/work-order-shift.entity';
 import { FormSubmission } from '../../../entities/form-submission.entity';
 import { FormTemplate } from '../../../entities/form-template.entity';
 import { CompanySettings } from '../../../entities/company-settings.entity';
@@ -21,6 +22,13 @@ import { CreateTimesheetDto } from '../dto/create-timesheet.dto';
 import { UpdateTimesheetDto } from '../dto/update-timesheet.dto';
 import { WorkOrderShiftsWriteService } from './work-order-shifts-write.service';
 import { isOnlyShiftForDay } from '../utils/single-shift-day.util';
+
+// Never shared between submissions, reads or users.
+class ScheduleLookups {
+  readonly assignments = new Map<string, Record<string, unknown>[]>();
+  readonly templates = new Map<string, ShiftCatalog | null>();
+  activeTemplates?: ShiftCatalog[];
+}
 
 @Injectable()
 export class TimesheetsService {
@@ -239,6 +247,7 @@ export class TimesheetsService {
     },
   ) {
     const saved: Timesheet[] = [];
+    const lookups = new ScheduleLookups();
     const calculationRules = await this.getCalculationRules();
 
     const variants = opts?.variants?.length
@@ -252,11 +261,15 @@ export class TimesheetsService {
       const shiftId = stringValue(row.shiftId) || opts?.shiftId || '';
       if (!workerId || !workOrderId || !shiftId) continue;
 
+      const reusedSchedule = lookups.assignments.has(workOrderId);
       const scheduledTimes = await this.getScheduledShiftTimes(
         workOrderId,
         shiftId,
         workerId,
+        lookups,
       );
+      // Client and internal rows can have different dates. Never share across dates.
+      const singleShiftByDate = new Map<string, boolean>();
       for (const variant of variants) {
         const existing = await this.timesheetsRepo.findOne({
           where: { workOrderId, shiftId, workerId, variant },
@@ -295,15 +308,17 @@ export class TimesheetsService {
         const timesheetDate =
           stringValue(row.shiftDate) ||
           stringValue(row.date) ||
+          scheduledTimes.date ||
           existing?.date ||
           new Date().toISOString().slice(0, 10);
+        let singleShiftDay = singleShiftByDate.get(timesheetDate);
+        if (singleShiftDay === undefined) {
+          singleShiftDay = await this.isOnlyShiftForDay(workerId, shiftId, timesheetDate);
+          singleShiftByDate.set(timesheetDate, singleShiftDay);
+        }
         const hours = calculateTimesheetHours(
           {
-            singleShiftDay: await this.isOnlyShiftForDay(
-              workerId,
-              shiftId,
-              timesheetDate,
-            ),
+            singleShiftDay,
             startTime: clockIn,
             endTime: clockOut,
             scheduledStartTime: scheduledTimes.startTime,
@@ -348,6 +363,10 @@ export class TimesheetsService {
           notes: stringValue(row.notes) || existing?.notes || '',
         });
         if (existing && !hasTimesheetChanges(existing, next)) continue;
+        // Approval can change while processing the crew. Recheck before replacing a row.
+        if (existing && reusedSchedule && await this.workOrdersRepo.manager.existsBy(
+          WorkOrderShift, { id: shiftId, workOrderId, pmApprovedAt: Not(IsNull()) },
+        )) continue;
         saved.push(await this.timesheetsRepo.save(next));
       }
     }
@@ -368,21 +387,23 @@ export class TimesheetsService {
     const scheduledTimes =
       workOrderId && shiftId
         ? await this.getScheduledShiftTimes(workOrderId, shiftId, workerId)
-        : { startTime: '', endTime: '' };
+        : { startTime: '', endTime: '', date: '' };
     const scheduledStartTime =
       scheduledTimes.startTime || stringValue(row.scheduledStartTime);
     const scheduledEndTime =
       scheduledTimes.endTime || stringValue(row.scheduledEndTime);
     const calculationRules = await this.getCalculationRules();
+    const shiftDate = stringValue(row.shiftDate) || stringValue(row.date) || scheduledTimes.date;
     const normalized = normalizeTimesheetSubmissionRow(
       {
         ...row,
+        shiftDate,
         scheduledStartTime,
         scheduledEndTime,
         singleShiftDay: await this.isOnlyShiftForDay(
           workerId,
           shiftId,
-          stringValue(row.shiftDate) || stringValue(row.date),
+          shiftDate,
         ),
       },
       calculationRules,
@@ -424,9 +445,14 @@ export class TimesheetsService {
     workOrderId: string,
     shiftId: string,
     workerId: string,
+    lookups = new ScheduleLookups(),
   ) {
-    const shifts = await this.shiftsQuery.loadShiftsForWorkOrder(workOrderId);
-    const shift = (shifts ?? []).find(
+    let shifts = lookups.assignments.get(workOrderId);
+    if (!shifts) {
+      shifts = (await this.shiftsQuery.loadShiftsForWorkOrder(workOrderId)) ?? [];
+      lookups.assignments.set(workOrderId, shifts);
+    }
+    const shift = shifts.find(
       (entry) => stringValue(entry.id) === shiftId,
     );
     const roles = Array.isArray(shift?.roles)
@@ -443,15 +469,21 @@ export class TimesheetsService {
       stringValue(role?.startTime) ||
       stringValue(shift?.defaultRoleStartTime) ||
       stringValue(shift?.startTime);
-    let shiftTemplate = shiftTemplateId
-      ? await this.shiftCatalogRepo.findOne({ where: { id: shiftTemplateId } })
-      : null;
+    if (shiftTemplateId && !lookups.templates.has(shiftTemplateId)) {
+      lookups.templates.set(
+        shiftTemplateId,
+        await this.shiftCatalogRepo.findOne({ where: { id: shiftTemplateId } }),
+      );
+    }
+    let shiftTemplate = lookups.templates.get(shiftTemplateId) ?? null;
     if (!shiftTemplate) {
       const targetStart = timeToMinutes(catalogClock(startTime));
       const activeTemplates =
         targetStart === null
           ? []
-          : await this.shiftCatalogRepo.find({ where: { status: 'active' } });
+          : (lookups.activeTemplates ??= await this.shiftCatalogRepo.find({
+              where: { status: 'active' },
+            }));
       shiftTemplate =
         activeTemplates.find(
           (candidate) =>
@@ -461,6 +493,7 @@ export class TimesheetsService {
     const durationMinutes = shiftCatalogDurationMinutes(shiftTemplate);
     return {
       startTime,
+      date: stringValue(shift?.date),
       pmApproved: Boolean(shift?.pmApprovedAt),
       endTime:
         durationMinutes !== null
@@ -623,18 +656,22 @@ export class TimesheetsService {
     return rows;
   }
 
-  private async *dashboardBatches(templateIds: string[]) {
-    // Keep only ordered IDs in memory. Skip WO rows already synchronized at submission.
-    const ids = await this.formSubmissionsRepo
+  private reconciliationQuery(templateIds: string[]) {
+    // Do not transfer signatures and attachments for rows already synchronized by a WO.
+    return this.formSubmissionsRepo
       .createQueryBuilder('s')
-      .select('s.id', 'id')
       .where('s.templateId IN (:...templateIds)', { templateIds })
       .andWhere('s.status = :status', { status: 'submitted' })
       .andWhere(
         `NOT (left(s.id, 9) = 'fs_wo_ts_' AND
         jsonb_typeof(s.data -> '_sourceWorkOrderSubmissionId') IS NOT DISTINCT FROM 'string')`,
       )
-      .orderBy('s.submittedAt', 'ASC')
+      .orderBy('s.submittedAt', 'ASC');
+  }
+
+  private async *dashboardBatches(templateIds: string[]) {
+    const ids = await this.reconciliationQuery(templateIds)
+      .select('s.id', 'id')
       .addOrderBy('s.id', 'ASC')
       .getRawMany<{ id: string }>();
     for (let i = 0; i < ids.length; i += 20) {
@@ -657,7 +694,9 @@ export class TimesheetsService {
   }
 
   private async reconcileTimesheetSubmissions(dashboard = false) {
-    const templates = await this.formTemplatesRepo.find();
+    const templates = await this.formTemplatesRepo.find({
+      select: { id: true, category: true, name: true },
+    });
     const templateIds = templates
       .filter((template) => this.isTimesheetTemplate(template))
       .map((template) => template.id);
@@ -669,10 +708,9 @@ export class TimesheetsService {
       }
       return;
     }
-    const submissions = await this.formSubmissionsRepo.find({
-      where: { templateId: In(templateIds), status: 'submitted' },
-      order: { submittedAt: 'ASC' },
-    });
+    const submissions = await this.reconciliationQuery(templateIds)
+      .select(['s.id', 's.data', 's.workOrderId', 's.shiftId', 's.projectId'])
+      .getMany();
     await this.reconcileRows(submissions);
   }
 

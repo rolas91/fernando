@@ -56,6 +56,9 @@ describe('assignment creation with relational shifts', () => {
         title: 'Test',
         projectId: 'project',
         orderNumber: 'explicit',
+        requesterName: 'Sam',
+        contactPhoneNumber: '5550101',
+        contactEmail: 'sam@example.com',
         startDate: '2026-11-13',
         endDate: '2026-11-13',
         shifts,
@@ -64,7 +67,7 @@ describe('assignment creation with relational shifts', () => {
       expect(write).toHaveBeenCalledWith(
         'assignment',
         hasShifts
-          ? [expect.objectContaining({ id: 'shift', date: '2026-11-13' })]
+          ? [expect.objectContaining({ id: 'shift', date: '2026-11-13', requesterName: 'Sam', requesterPhone: '5550101', requesterEmail: 'sam@example.com' })]
           : [],
       );
       expect(bounds).toHaveBeenCalledWith(

@@ -7,7 +7,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { basename, resolve, sep } from 'path';
 import { deflateSync, inflateSync } from 'zlib';
@@ -1067,10 +1068,7 @@ export const WORK_ORDER_PDF_TYPE_LABELS = [
 ] as const;
 
 function normalizeWorkOrderPdfType(value: unknown): string {
-  return String(value ?? '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLocaleLowerCase();
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 export function workOrderPdfTypeChecks(
@@ -1082,6 +1080,7 @@ export function workOrderPdfTypeChecks(
       .map(normalizeWorkOrderPdfType)
       .filter(Boolean),
   );
+  if (selectedTypes.has('daily crew sales')) selectedTypes.add('sales');
   return WORK_ORDER_PDF_TYPE_LABELS.map((label) => ({
     label,
     checked: selectedTypes.has(normalizeWorkOrderPdfType(label)),
@@ -1766,7 +1765,11 @@ export function buildWorkOrderPdf(
   ]
     .filter((value) => String(value ?? '').trim())
     .join(' | ');
-  const notes = mappedPdfValue(data, builderConfig, 'notes', defaultNotes);
+  const notes = [
+    mappedPdfValue(data, builderConfig, 'notes', defaultNotes),
+    shiftRecord.clientTimesheetNotes,
+    submission.officeNotes,
+  ].map((value) => String(value ?? '').trim()).filter(Boolean).join(' | ');
   const displayNumber =
     submission.workOrderNumber ||
     context.documentNumber ||
@@ -1787,7 +1790,7 @@ export function buildWorkOrderPdf(
   const showLabor = pdfBuilderSectionVisible(builderConfig, 'labor');
   const showEquipment = pdfBuilderSectionVisible(builderConfig, 'equipment');
   const showMaterials = pdfBuilderSectionVisible(builderConfig, 'materials');
-  const showNotes = pdfBuilderSectionVisible(builderConfig, 'notes');
+  const showNotes = Boolean(notes) || pdfBuilderSectionVisible(builderConfig, 'notes');
   const showSignatures = pdfBuilderSectionVisible(builderConfig, 'signatures');
   const ops: string[] = [
     '0.75 w',
@@ -1862,7 +1865,7 @@ export function buildWorkOrderPdf(
   ) => {
     ops.push(pdfRect(x, y - h, w, h));
     ops.push(pdfText(label, x + 2, y - 5.5, 5.75, 'F2'));
-    const fitted = fitWorkOrderText(value, w - 5, 7);
+    const fitted = fitWorkOrderText(value, w - 5, 8);
     if (fitted.text)
       ops.push(pdfText(fitted.text, x + 2, y - h + 3.5, fitted.size));
   };
@@ -1955,6 +1958,9 @@ export function buildWorkOrderPdf(
               (value): value is string => typeof value === 'string',
             )
           : [],
+        context.materials
+          .map((material) => material.type || '')
+          .filter((type) => normalizeWorkOrderPdfType(type) === 'daily crew sales'),
       )
     : workOrderPdfTypeChecks(
         context.workOrderTypes,
@@ -2105,13 +2111,13 @@ export function buildWorkOrderPdf(
     ops.push(
       pdfRect(workXs[index], top - columnHeight, columnWidth, columnHeight),
     );
+    const header = fitWorkOrderText(workHeaders[index], columnWidth - 4, 6.5);
     ops.push(
       pdfText(
-        workHeaders[index],
-        workXs[index] +
-          Math.max(2, columnWidth / 2 - workHeaders[index].length * 1.5),
+        header.text,
+        workXs[index] + Math.max(2, (columnWidth - textWidth(header.text, header.size)) / 2),
         top - 8.7,
-        5.25,
+        header.size,
       ),
     );
   });
@@ -2274,48 +2280,53 @@ export function buildWorkOrderPdf(
           worker.workerName,
           left + 31,
           personBaseline,
-          Math.min(7, workerSubRowHeight - 3),
+          Math.min(8.5, workerSubRowHeight - 3),
           firstColumnSplit - 34,
         ),
       );
       ops.push(
-        pdfText(
+        cellText(
           formatPdfClock(worker.startTime),
           workXs[1] + 2,
           personBaseline,
-          Math.min(6.5, workerSubRowHeight - 3),
+          Math.min(7.5, workerSubRowHeight - 3),
+          workCols[1] - 4,
         ),
       );
       ops.push(
-        pdfText(
+        cellText(
           formatPdfClock(worker.endTime),
           workXs[2] + 2,
           personBaseline,
-          Math.min(6.5, workerSubRowHeight - 3),
+          Math.min(7.5, workerSubRowHeight - 3),
+          workCols[2] - 4,
         ),
       );
       ops.push(
-        pdfText(
+        cellText(
           String(worker.regularHours),
-          workXs[3] + 8,
+          workXs[3] + 4,
           personBaseline,
-          Math.min(7, workerSubRowHeight - 3),
+          Math.min(8.5, workerSubRowHeight - 3),
+          workCols[3] - 8,
         ),
       );
       ops.push(
-        pdfText(
+        cellText(
           String(worker.overtimeHours),
-          workXs[4] + 8,
+          workXs[4] + 4,
           personBaseline,
-          Math.min(7, workerSubRowHeight - 3),
+          Math.min(8.5, workerSubRowHeight - 3),
+          workCols[4] - 8,
         ),
       );
       ops.push(
-        pdfText(
+        cellText(
           String(worker.doubleTimeHours),
-          workXs[5] + 8,
+          workXs[5] + 4,
           personBaseline,
-          Math.min(7, workerSubRowHeight - 3),
+          Math.min(8.5, workerSubRowHeight - 3),
+          workCols[5] - 8,
         ),
       );
       if (worker.lunchTaken) {
@@ -2367,11 +2378,12 @@ export function buildWorkOrderPdf(
     ) => {
       if (!equipment) return;
       ops.push(
-        pdfText(
-          fitText(equipment.identifier, 11),
+        cellText(
+          equipment.identifier,
           workXs[7] + 2,
           baseline,
-          5.2,
+          Math.min(7, workerSubRowHeight - 3),
+          workCols[7] - 4,
         ),
       );
       ops.push(
@@ -2379,7 +2391,7 @@ export function buildWorkOrderPdf(
           equipment.description,
           workXs[8] + 2,
           baseline,
-          5.2,
+          Math.min(7, workerSubRowHeight - 3),
           workCols[8] - 4,
         ),
       );
@@ -2390,7 +2402,7 @@ export function buildWorkOrderPdf(
     }
 
     if (showLabor && worker) {
-      ops.push(pdfText(hoursText(worker), workXs[6] + 4, personBaseline, 5.5));
+      ops.push(cellText(hoursText(worker), workXs[6] + 2, personBaseline, 7.5, workCols[6] - 4));
     }
   }
 
@@ -2486,7 +2498,25 @@ export function buildWorkOrderPdf(
 
   const materialRowCount = builderConfig?.layout?.materialRows ?? 13;
   const materialRowHeight = 165.75 / materialRowCount;
-  const allNoteLines = wrapText(stringifyFieldValue(notes), 58);
+  const noteSize = Math.min(8, materialRowHeight - 2);
+  const allNoteLines: string[] = [];
+  // Wrap to the actual Helvetica column width, including long permit numbers.
+  let line = '';
+  for (const word of notes.split(/\s+/)) {
+    if (line && textWidth(line + ' ' + word, noteSize) > materialCols[3] - 6) {
+      allNoteLines.push(line);
+      line = '';
+    }
+    if (line) line += ' ';
+    for (const char of word) {
+      if (textWidth(line + char, noteSize) > materialCols[3] - 6) {
+        allNoteLines.push(line);
+        line = '';
+      }
+      line += char;
+    }
+  }
+  if (line) allNoteLines.push(line);
   const noteLines = allNoteLines.slice(0, materialRowCount);
   for (let index = 0; index < materialRowCount; index += 1) {
     const material = context.materials[index];
@@ -2504,14 +2534,14 @@ export function buildWorkOrderPdf(
       const materialType = fitWorkOrderText(
         material.type || '',
         materialCols[1] - 4,
-        5.2,
+        noteSize,
       );
       ops.push(
         cellText(
           material.description,
           materialXs[0] + 2,
           top - 8.7,
-          5.2,
+          noteSize,
           materialCols[0] - 4,
         ),
       );
@@ -2524,21 +2554,22 @@ export function buildWorkOrderPdf(
         ),
       );
       ops.push(
-        pdfText(
-          fitText(material.quantity || '', 8),
+        cellText(
+          material.quantity || '',
           materialXs[2] + 2,
           top - 8.7,
-          5.2,
+          noteSize,
+          materialCols[2] - 4,
         ),
       );
     }
     if (showNotes && noteLines[index]) {
       ops.push(
         pdfText(
-          fitText(noteLines[index], 58),
-          materialXs[3] + 2,
-          top - 8.7,
-          5.2,
+          noteLines[index],
+          materialXs[3] + 3,
+          top - (materialRowHeight + noteSize * 0.7) / 2,
+          noteSize,
         ),
       );
     }
@@ -2879,7 +2910,7 @@ export function buildWorkOrderPdf(
       remainingNoteLines
         .slice(offset, offset + linesPerPage)
         .forEach((line) => {
-          pageOps.push(pdfText(line, left + 6, lineY, 7));
+          pageOps.push(pdfText(line, left + 6, lineY, 9));
           lineY -= 13;
         });
       continuationPages.push(pageOps.join('\n'));
@@ -3236,7 +3267,7 @@ export class FormSubmissionsService {
     actor?: UserAccessContext,
   ) {
     const page = pageNumber(pageValue, 1, 10000000);
-    const limit = pageNumber(limitValue, 25, 100);
+    const limit = pageNumber(limitValue, 25, 200);
     const search = catalogText(searchValue);
     const base = this.repo
       .createQueryBuilder('submission')
@@ -3380,6 +3411,33 @@ export class FormSubmissionsService {
       status: item.status,
       canEdit: true,
     };
+  }
+
+  async saveOfficeNotes(id: string, notes: string, previousNotes: string, actor?: UserAccessContext) {
+    if (!actor?.permissions.includes('form-submissions.write')) {
+      throw new ForbiddenException('Office permission required.');
+    }
+    if (typeof notes !== 'string' || typeof previousNotes !== 'string' || notes.length > 4000) {
+      throw new BadRequestException('Enter up to 4,000 characters.');
+    }
+    const item = await this.findOne(id);
+    const template = await this.templatesRepo.findOne({ where: { id: item.templateId } });
+    if (!isWorkOrderTemplate(template) || item.status !== 'submitted' || !item.pdfUrl) {
+      throw new BadRequestException('A submitted Work Order PDF is required.');
+    }
+    await this.shiftsWrite.assertShiftNotPmApproved(item.workOrderId, item.shiftId);
+    await this.shiftWorkOrderAccess.assertCanManageShiftWorkOrder(actor, item.workOrderId, item.shiftId);
+    const officeNotes = notes.trim();
+    if (officeNotes === item.officeNotes) return item;
+    const result = await this.repo.update(
+      { id, officeNotes: previousNotes, status: 'submitted', pdfDirtyToken: item.pdfDirtyToken ?? IsNull() },
+      { officeNotes, pdfDirtyToken: randomUUID() },
+    );
+    if (!result.affected) {
+      throw new BadRequestException('The Work Order changed. Refresh and review the latest notes.');
+    }
+    this.realtime.emitTableUpdated('form_submissions');
+    return this.findOne(id);
   }
 
   async regeneratePdf(id: string, actor?: UserAccessContext) {
@@ -3544,6 +3602,7 @@ export class FormSubmissionsService {
       dto.shiftId || item.shiftId,
     );
     const previousPdfUrl = item.pdfUrl;
+    const previousData = item.data;
     const templateId = dto.templateId || item.templateId;
     const template = templateId
       ? await this.templatesRepo.findOne({ where: { id: templateId } })
@@ -3630,7 +3689,12 @@ export class FormSubmissionsService {
     const edits: Partial<FormSubmission> = { ...item };
     delete edits.workOrderNumber;
     delete edits.pdfDirtyToken;
-    if (editingSubmittedWorkOrder && previousPdfUrl) delete edits.pdfUrl;
+    // Only the office notes endpoint can update this column.
+    delete edits.officeNotes;
+    if (editingSubmittedWorkOrder && previousPdfUrl) {
+      delete edits.pdfUrl;
+      if (!isDeepStrictEqual(previousData, edits.data)) edits.pdfDirtyToken = randomUUID();
+    }
     const saved = await this.repo.save(edits);
     await this.syncTimesheetsFromSubmission(saved, {
       overwriteManualEdits:
@@ -3660,7 +3724,7 @@ export class FormSubmissionsService {
         template,
         dto.status === 'submitted',
       );
-      await this.sendClientWorkOrderCopy(saved);
+      if (!editingSubmittedWorkOrder) await this.sendClientWorkOrderCopy(saved);
     }
     this.realtime.emitTableUpdated('form_submissions');
     this.realtime.emitTableUpdated('work_orders');
@@ -4484,13 +4548,10 @@ This is an automated notification from DR Traffic Control.`;
       }
     }
 
-    if (workerIds.length === 0) {
-      for (const row of submittedTimesheetRows) {
-        const workerId = String(row.workerId ?? '').trim();
-        if (workerId && !workerIds.includes(workerId)) {
-          workerIds.push(workerId);
-        }
-      }
+    // A submitted crew can include substitutes missing from scheduled roles.
+    for (const row of submittedTimesheetRows) {
+      const workerId = String(row.workerId ?? '').trim();
+      if (workerId && !workerIds.includes(workerId)) workerIds.push(workerId);
     }
     for (const row of submittedEquipmentRows) {
       const equipmentId = String(row.equipmentId ?? '').trim();
@@ -4528,6 +4589,13 @@ This is an automated notification from DR Traffic Control.`;
           : Promise.resolve([]),
       ]);
 
+    // Include client rows added by the office even when the original form omitted them.
+    const missingIds = [...new Set(timesheets.map((row) => row.workerId))]
+      .filter((id) => id && !workerIds.includes(id));
+    if (missingIds.length) {
+      workerIds.push(...missingIds);
+      workerRecords.push(...await this.workersRepo.find({ where: { id: In(missingIds) } }));
+    }
     const submittedRows = submittedTimesheetRows;
     const submittedByWorker = new Map(
       submittedRows.map((row) => [String(row.workerId ?? ''), row]),

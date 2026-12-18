@@ -80,7 +80,7 @@ export class DashboardReadController {
         'Provide the local day boundaries for dashboard activity.',
       );
     const page = pageNumber(query.activityPage, 1, 10000000),
-      limit = pageNumber(query.activityLimit, 25, 50);
+      limit = pageNumber(query.activityLimit, 25, 200);
     await this.timesheets.prepareDashboard();
     await this.incidents.prepareDashboard();
     const orders = await this.source

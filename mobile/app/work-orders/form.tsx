@@ -3547,7 +3547,7 @@ export default function WorkOrderFormScreen() {
                 Editing submitted Work Order
               </Text>
               <Text className="mt-1 text-xs leading-5 text-amber-700 dark:text-[#fcd34d]">
-                Tap Resubmit to save changes. If the client timesheet changes, confirm the PDF update separately.
+                Tap Resubmit to save changes. Confirm the PDF update separately. No email will be sent.
               </Text>
             </View>
           ) : formCompleted && canEditCompletedWorkOrder ? (

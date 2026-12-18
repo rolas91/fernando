@@ -370,6 +370,68 @@ describe('TimesheetsService.upsertShiftRows manual edit protection', () => {
     return { service, save };
   }
 
+  it('uses the scheduled date for No Lunch credit when the mobile row omits its date', async () => {
+    const { service, save } = createService();
+    service.companySettingsRepo.findOne = async () => ({ overtimeRules: {
+      noLunchCreditTarget: 'ot', noLunchCreditEffectiveDate: '2026-10-19',
+    } });
+    service.timesheetsRepo.findOne = async () => null;
+    await service.upsertShiftRows([{ ...row, shiftDate: undefined, endTime: '15:00' }], {
+      workOrderId: 'wo-1', shiftId: 'shift-1', sourceSubmissionId: 'submission-1',
+    });
+    expect(save.mock.calls[0][0]).toMatchObject({
+      date: '2026-10-19', regularHours: '8', overtimeHours: '1', lunchTaken: false,
+    });
+  });
+
+  it('shares schedule lookups only within one submission, retaining per-worker hours and both variants', async () => {
+    const { service, save } = createService();
+    const load = jest.spyOn(service.shiftsQuery, 'loadShiftsForWorkOrder');
+    const catalog = jest.spyOn(service.shiftCatalogRepo, 'find');
+    const daily = jest.spyOn(service, 'isOnlyShiftForDay');
+    service.timesheetsRepo.findOne = async () => null;
+    const crew = [row, { ...row, workerId: 'worker-2', startTime: '09:00' }];
+    const options = { variants: ['client', 'internal'], emitRealtime: false };
+    await service.upsertShiftRows(crew, options);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(catalog).toHaveBeenCalledTimes(1);
+    expect(daily).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls.map(([entry]) => [entry.workerId, entry.variant, entry.clockIn])).toEqual([
+      ['worker-1', 'client', '07:00'], ['worker-1', 'internal', '07:00'],
+      ['worker-2', 'client', '09:00'], ['worker-2', 'internal', '09:00'],
+    ]);
+    expect(service.realtime.emitTableUpdated).not.toHaveBeenCalled();
+    await service.upsertShiftRows(crew, options);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(catalog).toHaveBeenCalledTimes(2);
+    expect(daily).toHaveBeenCalledTimes(4);
+  });
+
+  it('checks each date separately when client and internal rows have different dates', async () => {
+    const { service } = createService();
+    service.shiftsQuery.loadShiftsForWorkOrder = async () => [];
+    service.timesheetsRepo.findOne = async ({ where }) => ({
+      ...existing, ...where, manuallyEdited: false,
+      date: where.variant === 'client' ? '2026-10-19' : '2026-10-20',
+    });
+    const daily = jest.spyOn(service, 'isOnlyShiftForDay');
+    await service.upsertShiftRows([{ ...row, shiftDate: undefined }], { variants: ['client', 'internal'] });
+    expect(daily.mock.calls.map((call) => call[2])).toEqual(['2026-10-19', '2026-10-20']);
+  });
+
+  it('respects a PM approval received after loading the crew schedule', async () => {
+    const { service, save } = createService();
+    service.timesheetsRepo.findOne = async ({ where }) => ({
+      ...existing, ...where, manuallyEdited: where.workerId === 'worker-1',
+    });
+    service.workOrdersRepo.manager.existsBy = jest.fn().mockResolvedValue(true);
+    await service.upsertShiftRows([row, { ...row, workerId: 'worker-2' }], {
+      variants: ['client', 'internal'],
+    });
+    expect(service.workOrdersRepo.manager.existsBy).toHaveBeenCalledTimes(2);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('keeps manually edited rows protected by default', async () => {
     const { service, save } = createService();
     await service.upsertShiftRows([row], {

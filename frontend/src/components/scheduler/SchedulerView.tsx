@@ -1,3 +1,4 @@
+import { RequesterFields } from '../shared/RequesterFields';
 import { documentsForProject } from '@/lib/projectDocuments';
 import { notificationLocation } from '@/lib/navigationPoint';
 import type { NavigationPoint } from '@/lib/navigationPoint';
@@ -342,6 +343,9 @@ const SchedulerView: React.FC = () => {
     startDate: '',
     endDate: '',
     notes: '',
+    requesterName: '',
+    contactPhoneNumber: '',
+    contactEmail: '',
     dispatchNote: '',
     fileUploads: [] as string[],
     assignmentAddress: '',
@@ -604,6 +608,9 @@ const SchedulerView: React.FC = () => {
       startDate: wo.startDate,
       endDate: wo.endDate,
       notes: wo.notes || '',
+      requesterName: wo.requesterName || '',
+      contactPhoneNumber: wo.contactPhoneNumber || '',
+      contactEmail: wo.contactEmail || '',
       dispatchNote: wo.dispatchNote || '',
       fileUploads: [...(wo.fileUploads || [])],
       assignmentAddress: wo.assignmentAddress ?? '',
@@ -667,6 +674,9 @@ const SchedulerView: React.FC = () => {
       startDate: editWOForm.startDate,
       endDate: editWOForm.endDate,
       notes: editWOForm.notes.trim(),
+      requesterName: editWOForm.requesterName.trim(),
+      contactPhoneNumber: editWOForm.contactPhoneNumber.trim(),
+      contactEmail: editWOForm.contactEmail.trim(),
       dispatchNote: editWOForm.dispatchNote.trim(),
       fileUploads: editWOForm.fileUploads,
       assignmentAddress: editWOForm.assignmentAddress.trim(),
@@ -3128,6 +3138,10 @@ const SchedulerView: React.FC = () => {
                   />
                 </div>
               </div>
+              <RequesterFields
+                value={editWOForm}
+                onChange={(change) => setEditWOForm((prev) => ({ ...prev, ...change }))}
+              />
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
                   Dispatch Note
@@ -4040,6 +4054,9 @@ const QuickAddShiftModal: React.FC<{
     const newShift: Shift = {
       id: `s_quick_${Date.now()}`,
       workOrderId: wo.id,
+      requesterName: wo.requesterName,
+      requesterPhone: wo.contactPhoneNumber,
+      requesterEmail: wo.contactEmail,
       shiftName: normalizedShiftName,
       shiftTemplateId: shiftTemplateId || undefined,
       defaultRoleStartTime: defaultRoleStartTime || shiftStartTime,
@@ -5117,7 +5134,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                    Contact Email
+                    Requester Email
                   </label>
                   <input
                     type="email"
@@ -5132,7 +5149,7 @@ const NewWorkOrderModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                  Contact Phone Number
+                  Requester Phone
                 </label>
                 <input
                   value={form.contactPhoneNumber}

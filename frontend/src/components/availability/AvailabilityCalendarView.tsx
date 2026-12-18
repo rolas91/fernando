@@ -104,7 +104,7 @@ const AvailabilityCalendarView: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState(() => {
     const d = new Date('2026-04-06');
-    d.setDate(d.getDate() - d.getDay() + 1);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     return d;
   });
   const [monthDate, setMonthDate] = useState(new Date('2026-04-01'));

@@ -1,8 +1,9 @@
+import { changedPdfShiftIds } from '../utils/work-order-pdf-changes';
 import { FormSubmissionsService } from './form-submissions.service';
 
 function setup() {
   const row = {
-    id: 'sub', workOrderId: 'a', shiftId: 's', templateId: 'wo',
+    officeNotes: '', id: 'sub', workOrderId: 'a', shiftId: 's', templateId: 'wo',
     status: 'submitted', workOrderNumber: '00725', pdfUrl: 'old.pdf',
     pdfDirtyToken: 'first', data: { sendCopyToClient: true, clientEmail: 'client@example.com' },
   };
@@ -10,7 +11,7 @@ function setup() {
     repo: {
       findOne: jest.fn(async () => ({ ...row })),
       update: jest.fn(async (where, patch) => {
-        if (where.pdfDirtyToken !== row.pdfDirtyToken) return { affected: 0 };
+        if ((where.officeNotes !== undefined && where.officeNotes !== row.officeNotes) || where.pdfDirtyToken !== row.pdfDirtyToken) return { affected: 0 };
         Object.assign(row, patch);
         return { affected: 1 };
       }),
@@ -26,6 +27,34 @@ function setup() {
 }
 
 describe('Work Order PDF freshness', () => {
+  it('marks only changed client-facing shifts and skips approved records', () => {
+    const rows = ['a', 'b', 'c', 'd'].map(id => ({
+      id, date: '2026-12-16', pmApprovedAt: id === 'b' ? 'locked' : null,
+    }));
+    expect(changedPdfShiftIds(rows, [
+      { ...rows[0], internalTimesheetNotes: 'Private' },
+      { ...rows[1], shiftName: 'Locked' },
+      { ...rows[2], clientTimesheetNotes: 'PM 12' },
+      { ...rows[3], roles: [{ roleName: 'Lead', assignedWorkers: ['w'] }] },
+    ])).toEqual(['c', 'd']);
+  });
+
+  it('keeps crew data and the previous PDF when office notes change', async () => {
+    const { service, row } = setup();
+    const actor = { permissions: ['form-submissions.write'] };
+    const original = { ...row.data };
+    const mail = jest.spyOn(service, 'sendClientWorkOrderCopy');
+    await expect(service.saveOfficeNotes('sub', 'PM 12', '', { permissions: [] })).rejects.toThrow('permission');
+    await service.saveOfficeNotes('sub', ' PM 12 ', '', actor);
+    expect(row.officeNotes).toBe('PM 12');
+    expect(row.data).toEqual(original);
+    expect(row.pdfUrl).toBe('old.pdf');
+    expect(row.pdfDirtyToken).not.toBe('first');
+    await expect(service.saveOfficeNotes('sub', 'stale', '', actor)).rejects.toThrow('changed');
+    expect(mail).not.toHaveBeenCalled();
+    expect(service.generatePdf).not.toHaveBeenCalled();
+  });
+
   it('clears only the rendered revision, keeps the WO number and never emails', async () => {
     const { service } = setup();
     const send = jest.spyOn(service, 'sendClientWorkOrderCopy');

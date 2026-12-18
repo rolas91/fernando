@@ -1,3 +1,4 @@
+const mondayWeek = require('./monday-week.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const compile=text=>ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const old=fs.readFileSync(path.join(__dirname,'fixtures/ReportsView-before-summary.tsx.txt'),'utf8');
@@ -21,4 +22,4 @@ console.log('10 Reports parity scenarios and 4 Dashboard allocation scenarios pa
 const currentView=fs.readFileSync(path.join(__dirname,'../src/components/reports/ReportsView.tsx'),'utf8');
 const presetNames=['defaultDateRange','dateInputValue','startOfWeek','startOfMonth','applyRangePreset'];
 function presetDeclarations(text) { const sf=ts.createSourceFile('report.tsx',text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),result={};const printer=ts.createPrinter({removeComments:true});function visit(node){if(ts.isFunctionDeclaration(node)&&presetNames.includes(node.name?.text))result[node.name.text]=printer.printNode(ts.EmitHint.Unspecified,node,sf).replace(/\s+/g,' ');if(ts.isVariableDeclaration(node)&&presetNames.includes(node.name.getText(sf)))result[node.name.getText(sf)]=printer.printNode(ts.EmitHint.Unspecified,node.initializer,sf).replace(/\s+/g,' ');ts.forEachChild(node,visit);}visit(sf);return result;}
-assert.deepEqual(presetDeclarations(currentView),presetDeclarations(old));console.log('Reports local date presets are unchanged.');
+assert.deepEqual(presetDeclarations(currentView),presetDeclarations(mondayWeek(old)));console.log('Reports presets match the Monday-to-Sunday calendar.');

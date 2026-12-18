@@ -101,7 +101,7 @@ export class ShiftsReadController {
   ) {
     this.check(req.user);
     const page = pageNumber(input.page, 1, 10000000),
-      limit = pageNumber(input.limit, 25, 50);
+      limit = pageNumber(input.limit, 25, 200);
     const range = normalizeWorkOrderListRange({
       from: input.from,
       to: input.to,

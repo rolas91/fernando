@@ -88,6 +88,15 @@ describe('TimeSheet derived from a Work Order', () => {
     };
   }
 
+  it('checks Sales for Daily Crew Sales materials only by exact normalized name', () => {
+    const checked = (type: string) => workOrderPdfTypeChecks([], [type])
+      .filter((item) => item.checked)
+      .map((item) => item.label);
+    expect(checked('Daily Crew Sales')).toEqual(['Sales']);
+    expect(checked(' DAILY  crew Sales ')).toEqual(['Sales']);
+    expect(checked('Daily Crew Sales Return')).toEqual([]);
+  });
+
   it('uses one record across retries and keeps the original submission ID', async () => {
     const { stored, submit } = setup(['worker']);
     await submit();
@@ -345,6 +354,42 @@ describe('Work Order PDF Builder layout', () => {
     submittedAt: new Date('2026-08-02T12:00:00Z'),
     data: {},
   } as any;
+
+  it('renders client hours over stale submitted OT and includes office notes without internal notes', async () => {
+    const service = Object.assign(Object.create(FormSubmissionsService.prototype), {
+      workOrdersRepo: { findOne: async () => ({ id: 'wo-1' }) },
+      projectsRepo: { findOne: async () => null },
+      shiftsQuery: { loadShiftsForWorkOrder: async () => [{
+        id: 'shift-1', roles: [{ assignedWorkers: ['w'] }],
+        internalTimesheetNotes: 'PRIVATE', clientTimesheetNotes: 'North entrance',
+      }] },
+      workersRepo: { find: async () => [{ id: 'w', firstName: 'Crew' }] },
+      timesheetsRepo: { find: jest.fn(async () => [{
+        workerId: 'w', regularHours: '8', overtimeHours: '1.25', lunchTaken: false,
+      }]) },
+    });
+    const item = { ...submission, officeNotes: 'PM 478',
+      data: { notes: 'Crew notes', hours: [{ workerId: 'w', ot: 0, startTime: '07:00', endTime: '15:00' }] } };
+    const context = await service.loadWorkOrderPdfContext(item);
+    expect(service.timesheetsRepo.find).toHaveBeenCalledWith({ where: {
+      workOrderId: 'wo-1', shiftId: 'shift-1', variant: 'client',
+    } });
+    expect(context.workers[0]).toMatchObject({ overtimeHours: 1.25, lunchTaken: false });
+    const pdf = buildWorkOrderPdf(item, template('Work Order'), context).toString('latin1');
+    expect(pdf).toContain('(1.25)');
+    expect(pdf).toContain('Crew notes | North entrance | PM 478');
+    expect(pdf).not.toContain('PRIVATE');
+  });
+
+  it('continues long client notes without losing unbroken identifiers', () => {
+    const pdf = buildWorkOrderPdf(
+      { ...submission, officeNotes: 'W'.repeat(1200) + ' LAST-REGISTRATION' },
+      template('Work Order'),
+      { workers: [], equipment: [], materials: [], workOrderTypes: [], shift: {} },
+    ).toString('latin1');
+    expect(pdf).toContain('NOTES - CONTINUED');
+    expect(pdf).toContain('LAST-REGISTRATION');
+  });
 
   it('sorts crew by total hours and equipment by numeric ID before pagination', () => {
     const workers = ['Short', 'Long', 'Equal'].map((workerName, index) => ({

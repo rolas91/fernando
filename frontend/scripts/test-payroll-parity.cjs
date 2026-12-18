@@ -1,10 +1,11 @@
+const mondayWeek = require('./monday-week.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 const path = require('node:path');
 const compile = text => ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-const original = fs.readFileSync(path.join(__dirname, 'fixtures/legacy-payroll-view.tsx.txt'), 'utf8');
+const original = mondayWeek(fs.readFileSync(path.join(__dirname, 'fixtures/legacy-payroll-view.tsx.txt'), 'utf8'));
 const helpers = original.slice(original.indexOf('const clockMinutes'), original.indexOf('const TimesheetsView'));
 const body = original.slice(original.indexOf('  const allPayrollTimesheets'), original.indexOf('  const toggleWorkerDetail'));
 const harness = `${helpers}\nfunction legacy(input) { const { timesheets, workers, projects, workOrders, shiftCatalog, settings, rangeMode, customStartDate, customEndDate, projectFilter, workerFilter, page } = input; const rowsPerPage = 7, selectedWorkerId = ''; const getWorkerById = id => workers.find(row => row.id === id); const getProjectById = id => projects.find(row => row.id === id); ${body} return { detailedRows, pageRows, totalPages, totalRecords: detailedRows.length, workerSummaries: workerSummaries.map(({ projectIds, projectBreakdown, timesheetKeys, recentTimesheets, ...summary }) => ({ ...summary, projectIds: [...projectIds], projectBreakdown: [...projectBreakdown.values()], recentTimesheets: recentTimesheets.slice(0,3).map(({id, projectId, workOrderId, date}) => ({id, projectId, workOrderId, date})) })), availableProjects, availableWorkers: availableWorkers.map(({id,firstName,lastName})=>({id,firstName,lastName})), dateBounds, selectedRange, totals, averageHourlyRate }; }`;
@@ -22,3 +23,12 @@ for (const scenario of cases) { const input = {...base,...scenario}; context.inp
 assert.ok(calculate(base).totals.grossPay > calculate(base).pageRows.reduce((sum,row)=>sum+row.grossPay,0));
 assert.ok(calculate(base).detailedRows.some(row => row.date === '2027-01-12'));
 console.log(`${cases.length} payroll parity scenarios passed: complete totals, duplicate display keys, future approvals, night premiums, role times, missing lookups, date bounds, filters and exports.`);
+
+for (const [today, rangeMode, start, end] of [
+  ['2026-12-13', 'week', '2026-12-07', '2026-12-13'],
+  ['2026-12-14', 'week', '2026-12-14', '2026-12-20'],
+  ['2026-12-16', 'last_week', '2026-12-07', '2026-12-13'],
+  ['2027-01-01', 'week', '2026-12-28', '2027-01-03'],
+]) {
+  assert.deepEqual(clean(calculate({ ...base, today, rangeMode }).selectedRange), { start, end });
+}

@@ -32,6 +32,7 @@ import {
 import { useAppContext } from '@/contexts/AppContext';
 import {
   dbRegenerateFormSubmissionPdf,
+  dbSaveWorkOrderNotes,
   dbEmailWorkOrderPdf,
   dbUpdateFormSubmission,
   dbUpdateTimesheet,
@@ -398,6 +399,29 @@ export const ShiftDetailView: React.FC<Props> = ({
       worker.email.toLowerCase() === user.email.toLowerCase() &&
       shift.workOrderAuthorizedWorkerIds?.includes(worker.id)),
   );
+  const [officeDraft, setOfficeDraft] = useState<{ id: string; original: string; value: string } | null>(null);
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [notesError, setNotesError] = useState('');
+  const revision = pdfQuery.data?.pdfDirtyToken;
+  useEffect(() => {
+    if (revision) setPdfWarning(true);
+  }, [revision]);
+
+  const saveOfficeNotes = async () => {
+    if (!officeDraft || officeDraft.id !== workOrderPdfSubmission?.id || savingNotes) return;
+    setSavingNotes(true);
+    setNotesError('');
+    try {
+      const saved = await dbSaveWorkOrderNotes(officeDraft.id, officeDraft.value, officeDraft.original);
+      queryClient.setQueryData(pdfKey, saved);
+      setOfficeDraft(null);
+      void onRefresh();
+    } catch (error) {
+      setNotesError(error instanceof Error ? error.message : 'Could not save notes.');
+    } finally {
+      setSavingNotes(false);
+    }
+  };
   const resourceUsageTarget = useMemo(() => {
     const candidates = context.formSubmissions
       .filter(
@@ -546,6 +570,7 @@ export const ShiftDetailView: React.FC<Props> = ({
         setSavedProcessedResources(processedResources);
       }
       await onRefresh();
+      if (originalPdf?.id) await pdfQuery.refetch();
       await loadTimesheets();
       setEditing(false);
     } catch (error) {
@@ -568,6 +593,7 @@ export const ShiftDetailView: React.FC<Props> = ({
     const nextShift = { ...shift, [field]: notes };
     await dbUpdateWorkOrderShiftDetail(workOrder.id, shift.id, nextShift);
     await onRefresh();
+    if (variant === 'client' && originalPdf?.id) await pdfQuery.refetch();
   };
 
   const [sendingPdf, setSendingPdf] = useState(false);
@@ -671,9 +697,31 @@ export const ShiftDetailView: React.FC<Props> = ({
         <ArrowLeft size={17} /> Back to Shifts
       </button>
 
+      <Dialog open={Boolean(officeDraft && officeDraft.id === workOrderPdfSubmission?.id)}
+        onOpenChange={(open) => { if (!open && !savingNotes) setOfficeDraft(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogTitle>Client PDF notes</DialogTitle>
+          <DialogDescription>
+            These notes appear on the client PDF alongside the crew’s notes. Saving does not send an email.
+          </DialogDescription>
+          <textarea aria-label="Client PDF notes" rows={6} maxLength={4000}
+            className="w-full rounded-lg border p-3 text-sm" disabled={savingNotes}
+            placeholder="Location, PM number, registration numbers or other details"
+            value={officeDraft?.value ?? ''}
+            onChange={(event) => officeDraft && setOfficeDraft({ ...officeDraft, value: event.target.value })} />
+          {notesError && <p role="alert" className="text-sm text-red-700">{notesError}</p>}
+          <div className="flex justify-end gap-2">
+            <button disabled={savingNotes} onClick={() => setOfficeDraft(null)} className="rounded-lg border px-4 py-2">Cancel</button>
+            <button disabled={savingNotes || officeDraft?.value.trim() === officeDraft?.original}
+              onClick={() => void saveOfficeNotes()} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">
+              {savingNotes ? 'Saving…' : 'Save notes'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {outdated && (
         <div role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-          <strong>PDF outdated.</strong> The client timesheet changed. Email is disabled until the PDF is regenerated.
+          <strong>PDF outdated.</strong> The Work Order has changed. Email is disabled until the PDF is regenerated.
           {!canRegenerate && ' Ask an authorized supervisor to update the Work Order.'}
         </div>
       )}
@@ -683,12 +731,12 @@ export const ShiftDetailView: React.FC<Props> = ({
           <DialogTitle>Work Order Update Required</DialogTitle>
           <DialogDescription>The changes are saved. The previous Work Order PDF does not reflect them.</DialogDescription>
           <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">
-            {canRegenerate ? 'Regenerate the PDF using the current client timesheet. No email will be sent.' : 'Ask an authorized supervisor to regenerate the PDF.'}
+            {canRegenerate ? 'Regenerate the PDF with the latest changes. No email will be sent.' : 'Ask an authorized supervisor to regenerate the PDF.'}
           </p>
           {canRegenerate && <button type="button" disabled={!!regeneratingPdfId}
             className="rounded-lg bg-red-700 p-3 font-semibold text-white disabled:opacity-50"
             onClick={() => void regenerateWorkOrderPdf()}>
-            {regeneratingPdfId ? 'Regenerating…' : 'Resubmit Work Order'}
+            {regeneratingPdfId ? 'Regenerating…' : 'Regenerate PDF'}
           </button>}
           <button type="button" className="rounded-lg border p-2 font-semibold" onClick={() => setPdfWarning(false)}>Close</button>
         </DialogContent>
@@ -703,6 +751,17 @@ export const ShiftDetailView: React.FC<Props> = ({
         <div className="flex flex-wrap gap-2">
           {workOrderPdfSubmission?.pdfUrl ? (
             <>
+              {!isPmApproved && user?.permissions?.includes('form-submissions.write') &&
+                pdfQuery.data?.status === 'submitted' && (
+                <button type="button" className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold"
+                  onClick={() => {
+                    const original = workOrderPdfSubmission.officeNotes ?? '';
+                    setNotesError('');
+                    setOfficeDraft({ id: workOrderPdfSubmission.id, original, value: original });
+                  }}>
+                  {workOrderPdfSubmission.officeNotes ? 'Edit PDF notes' : 'Add PDF notes'}
+                </button>
+              )}
               <a
                 href={publicFileUrl(workOrderPdfSubmission.pdfUrl)}
                 target="_blank"

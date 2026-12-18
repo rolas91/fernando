@@ -1,3 +1,4 @@
+const mondayWeek = require('./monday-week.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,7 +25,7 @@ const expected = before.replaceAll("'date' | 'name' | 'status'", "'date' | 'name
       value={form.documentUrls}
       onChange={(documentUrls) => setForm((prev) => ({ ...prev, documentUrls }))}
     /> $&`);
-const old = declarations(expected), current = declarations(after);
+const old = declarations(mondayWeek(expected)), current = declarations(after);
 for (const name of names) { assert(old[name], name + ' exists in the original'); assert.equal(current[name]?.text, old[name].text, name + ' retains its existing calculation/payload'); }
 const calendar = current.calendarDays.node.initializer.arguments[0].getText(current.calendarDays.sf);
 const code = ts.transpileModule('const calendar = ' + calendar, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;

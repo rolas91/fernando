@@ -52,7 +52,7 @@ const ProjectsView: React.FC = () => {
   const [calendarMode, setCalendarMode] = useState<CalendarMode>('week');
   const [calendarDate, setCalendarDate] = useState(() => {
     const d = new Date('2026-03-30');
-    d.setDate(d.getDate() - d.getDay());
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     return d;
   });
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'number' | 'status'>('date');
@@ -283,7 +283,7 @@ const ProjectsView: React.FC = () => {
 
   const goToToday = () => {
     const d = new Date('2026-03-30');
-    d.setDate(d.getDate() - d.getDay());
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     setCalendarDate(d);
   };
 

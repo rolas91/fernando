@@ -108,6 +108,7 @@ export class WorkOrderShiftsWriteService {
   async replaceShiftsForWorkOrder(
     workOrderId: string,
     shifts: ShiftWriteInput[],
+    pdfChanges: string[] = [],
   ): Promise<void> {
     const roleIds = new Set<string>();
     for (const shift of shifts) {
@@ -235,6 +236,16 @@ export class WorkOrderShiftsWriteService {
 
       if (roleRows.length > 0) await roleRepo.insert(roleRows as any);
       if (workerRows.length > 0) await workerRepo.insert(workerRows as any);
+      if (pdfChanges.length) {
+        await manager.query(
+          `UPDATE form_submissions f SET pdf_dirty_token = gen_random_uuid()
+           FROM form_templates t
+           WHERE f.template_id = t.id AND f.work_order_id = $1
+             AND f.shift_id = ANY($2::varchar[]) AND f.pdf_url <> ''
+             AND (t.category ~* 'work[ _-]*order' OR t.name ~* 'work[ _-]*order')`,
+          [workOrderId, pdfChanges],
+        );
+      }
     });
   }
 

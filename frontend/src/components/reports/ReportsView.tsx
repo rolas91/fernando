@@ -36,7 +36,7 @@ function dateInputValue(date: Date) {
 
 function startOfWeek(date: Date) {
   const start = new Date(date);
-  start.setDate(date.getDate() - date.getDay());
+  start.setDate(date.getDate() - ((date.getDay() + 6) % 7));
   return start;
 }
 

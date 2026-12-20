@@ -43,7 +43,7 @@ import {
   normalizeSubmissionData,
   validateSubmissionAgainstFields,
 } from '../utils/form-contract.util';
-import { loadCommercialPdfLogoImage } from '../utils/commercial-pdf.util';
+import { loadCommercialPdfLogoImage, loadWorkOrderLogo } from '../utils/commercial-pdf.util';
 import { findWorkerForActor } from '../utils/worker-actor-lookup.util';
 import { isFutureShift } from '../utils/shift-date.util';
 
@@ -1067,8 +1067,12 @@ export const WORK_ORDER_PDF_TYPE_LABELS = [
   'Off Rent',
 ] as const;
 
-function normalizeWorkOrderPdfType(value: unknown): string {
-  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Match complete category names only, with or without the Daily Crew prefix.
+const workOrderTypeAliases = new Map<string, string>();
+for (const label of WORK_ORDER_PDF_TYPE_LABELS) {
+  const singular = label.toLowerCase().replace(/s$/, '');
+  workOrderTypeAliases.set(singular, label);
+  workOrderTypeAliases.set(singular + 's', label);
 }
 
 export function workOrderPdfTypeChecks(
@@ -1076,14 +1080,15 @@ export function workOrderPdfTypeChecks(
   materialTypes: string[] = [],
 ) {
   const selectedTypes = new Set(
-    [...workOrderTypes, ...materialTypes]
-      .map(normalizeWorkOrderPdfType)
-      .filter(Boolean),
+    [...workOrderTypes, ...materialTypes].map((value) => {
+      const category = String(value ?? '').trim().replace(/\s+/g, ' ')
+        .toLowerCase().replace(/^daily crew /, '');
+      return workOrderTypeAliases.get(category);
+    }),
   );
-  if (selectedTypes.has('daily crew sales')) selectedTypes.add('sales');
   return WORK_ORDER_PDF_TYPE_LABELS.map((label) => ({
     label,
-    checked: selectedTypes.has(normalizeWorkOrderPdfType(label)),
+    checked: selectedTypes.has(label),
   }));
 }
 
@@ -1645,12 +1650,44 @@ export function buildWorkOrderPdf(
   };
   const compactId = (value: unknown, max = 18) =>
     fitText(String(value ?? '').replace(/^fs_mobile_?/i, ''), max) || '-';
+  const fitWorkOrderText = (
+    value: unknown,
+    maxWidth: number,
+    size: number,
+    minimumSize = 4,
+  ) => {
+    const text = stringifyFieldValue(value).replace(/\s+/g, ' ').trim();
+    if (!text || text === '-') return { text: '', size };
+    const measuredWidth = textWidth(text, size);
+    const fittedSize = Math.min(
+      size,
+      Math.floor(((size * maxWidth) / Math.max(1, measuredWidth)) * 10) / 10,
+    );
+    return fittedSize >= minimumSize
+      ? { text, size: fittedSize }
+      : { text: detailReference(text), size };
+  };
+  // Only filled-in values use 8.5 pt. Keep template labels and line positions intact.
+  const contentSize = 8.5;
+  const cellText = (
+    value: unknown,
+    x: number,
+    y: number,
+    cellWidth: number,
+    font: 'F1' | 'F2' = 'F1',
+  ) => {
+    let text = stringifyFieldValue(value).replace(/\s+/g, ' ').trim();
+    if (!text || text === '-') return '';
+    const measure = (s: string) => textWidth(s, contentSize) * (font === 'F2' ? 1.1 : 1);
+    // Existing narrow columns keep their width. Long values use the original details page.
+    const minimumScale = /^\d{1,2}:\d{2} [AP]M$/.test(text) ? 0.55 : 0.65;
+    if (measure(text) * minimumScale > cellWidth) text = detailReference(text);
+    const scale = Math.min(100, Math.floor(100 * cellWidth / measure(text)));
+    return `q BT /${font} ${contentSize} Tf ${scale} Tz ${x} ${y} Td (${pdfEscape(text)}) Tj ET Q`;
+  };
   const data = submission.data ?? {};
   const images: PdfImage[] = [];
-  const logo = loadCommercialPdfLogoImage(
-    'Logo',
-    'drtraffic-logo-horizontal.png',
-  );
+  const logo = loadWorkOrderLogo();
   if (logo) images.push(logo);
   const submittedAt = submission.submittedAt
     ? new Date(submission.submittedAt)
@@ -1771,133 +1808,283 @@ export function buildWorkOrderPdf(
     pdfRect(0.75, 0.75, 610.5, 790.5),
   ];
 
-  const fontSize = 11.5;
-  const bold = StandardFontEmbedder.for('Helvetica-Bold' as Parameters<typeof StandardFontEmbedder.for>[0]);
-  const label = (key: string, fallback: string) => pdfBuilderLabel(builderConfig, key, fallback);
-  // Keep the point size constant. Constrain wide strings to the column or move
-  // the complete value to a numbered reference instead of clipping it.
-  function write(page: string[], value: unknown, x: number, y: number, span: number,
-    strong = false, center = false) {
-    let text = stringifyFieldValue(value).replace(/\s+/g, ' ').trim();
-    if (!text || text === '-') return;
-    const measure = (s: string) => (strong ? bold : textFont)
-      .widthOfTextAtSize(s.replace(/[^\x20-\x7E]/g, '?'), fontSize);
-    if (measure(text) * 0.72 > span) text = detailReference(text);
-    const scale = Math.min(100, Math.floor(100 * span / measure(text)));
-    const dx = center ? (span - measure(text) * scale / 100) / 2 : 0;
-    page.push('q BT /' + (strong ? 'F2' : 'F1') + ' ' + fontSize + ' Tf ' +
-      scale + ' Tz ' + (x + dx).toFixed(2) + ' ' + y.toFixed(2) + ' Td (' +
-      pdfEscape(text) + ') Tj ET Q');
-  }
-  function row(page: string[], top: number, widths: number[], values: unknown[], header = false) {
-    let x = left;
-    widths.forEach((span, i) => {
-      if (header) page.push(pdfFillRect(x, top - 15, span, 15, accent));
-      page.push(pdfRect(x, top - 15, span, 15));
-      write(page, values[i], x + 3, top - 11.5, span - 6, header, header);
-      x += span;
-    });
-  }
-  function wrap(value: string, span: number) {
-    const lines: string[] = [];
-    let line = '';
-    for (const word of value.split(/\s+/).filter(Boolean)) {
-      if (line && textWidth(line + ' ' + word, fontSize) > span) {
-        lines.push(line);
-        line = '';
-      }
-      if (line) line += ' ';
-      for (const ch of word) {
-        if (textWidth(line + ch, fontSize) > span) {
-          lines.push(line);
-          line = '';
-        }
-        line += ch;
-      }
-    }
-    if (line) lines.push(line);
-    return lines;
-  }
-  const pages = [ops];
-  const more = (title: string) => {
-    const page = ['0.6 w', pdfRect(left, 22, width, 748)];
-    if (showHeader && logo) page.push('q 105 0 0 35 30 724 cm /Logo Do Q');
-    write(page, title, 160, 748, 425, true);
-    write(page, 'WORK ORDER ' + displayNumber, 160, 732, 425, true);
-    write(page, [jobNumber, jobName].filter(Boolean).join(' - '), 160, 716, 425);
-    pages.push(page);
-    return page;
-  };
+  if (logo)
+    ops.push('q 160.56 0 0 53.52 39.24 679.48 cm /Logo Do Q');
+  const documentTitle = fitText(
+    pdfBuilderLabel(builderConfig, 'documentTitle', 'WORK ORDER'),
+    24,
+  );
+  const documentTitleSize = Math.max(
+    7,
+    Math.min(12, 150 / Math.max(1, documentTitle.length * 0.55)),
+  );
+  const documentTitleX =
+    365 - (documentTitle.length * documentTitleSize * 0.52) / 2;
+  if (showHeader)
+    ops.push(
+      pdfText(documentTitle, documentTitleX, 711.8, documentTitleSize, 'F2'),
+    );
+  ops.push('0.835 0 0 rg');
   if (showHeader) {
-    if (logo) ops.push('q 144 0 0 48 20 715 cm /Logo Do Q');
-    write(ops, label('documentTitle', 'WORK ORDER'), 183, 756, 210, true);
-    ops.push('0.835 0 0 rg');
-    write(ops, label('number', 'No.') + '  ' + displayNumber, 400, 756, 190, true);
-    ops.push('0 0 0 rg');
-    write(ops, companyName, 183, 739, 405, true);
-    write(ops, companyAddress, 183, 725, 405);
-    write(ops, 'CSLB #1099211     www.drtrafficcontrol.com', 183, 711, 405);
-    write(ops, 'Phone: ' + companyPhone + '     ' + companyEmail, 183, 697, 405);
+    const numberLabel = pdfBuilderLabel(builderConfig, 'number', 'No.');
+    const numberX = 470 + textWidth(numberLabel, 11) * 1.1 + 6;
+    ops.push(pdfText(numberLabel, 470, 711.8, 11, 'F2'));
+    ops.push(cellText(compactId(displayNumber, 18), numberX, 711.8, left + width - numberX, 'F2'));
   }
-  let top = 686;
-  function field(key: string, fallback: string, value: unknown, x: number, span: number) {
-    const caption = label(key, fallback);
-    const offset = Math.min(span * 0.65, bold.widthOfTextAtSize(pdfEscape(caption), fontSize) + 12);
-    ops.push(pdfRect(x, top - 17, span, 17));
-    write(ops, caption, x + 3, top - 12.5, offset - 5, true);
-    write(ops, value, x + offset, top - 12.5, span - offset - 3);
+  ops.push('0 0 0 rg');
+  ops.push('0.835 0 0 rg');
+  if (showHeader)
+    ops.push(pdfText(fitText(companyName, 42), 226, 666.5, 12, 'F2'));
+  ops.push('0 0 0 rg');
+  if (showHeader) {
+    ops.push(pdfText(fitText(companyAddress, 70), 218, 655, 6, 'F2'));
+    ops.push(
+      pdfText(
+        'CSLB #1099211            www.drtrafficcontrol.com',
+        222,
+        646.5,
+        6,
+        'F2',
+      ),
+    );
+    ops.push(
+      pdfText(
+        `Phone: ${fitText(companyPhone, 22)}        ${fitText(companyEmail, 38)}`,
+        219,
+        638,
+        6,
+        'F2',
+      ),
+    );
   }
-  field('jobNumber', 'DR TRAFFIC JOB#', jobNumber, left, 175);
-  field('jobName', 'JOB NAME:', jobName, left + 175, 246);
-  field('workDate', 'DATE:', dateValue, left + 421, width - 421);
-  top -= 17;
-  field('description', 'DESCRIPTION OF WORK:', description, left, width);
-  top -= 17;
-  field('client', 'CLIENT:', client, left, 325);
-  field('customerOrderNumber', 'CUSTOMER ORDER #', customerOrder, left + 325, width - 325);
-  top -= 17;
-  field('contact', 'CONTACT:', contact, left, 325);
-  field('workShift', 'WORK SHIFT', shift, left + 325, width - 325);
-  top -= 17;
+
+  let top = 614.2;
+  const topWidths = [width * 0.354, width * 0.312, width * 0.334];
+  const drawTopCell = (
+    label: string,
+    value: unknown,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    max: number,
+  ) => {
+    ops.push(pdfRect(x, y - h, w, h));
+    ops.push(pdfText(label, x + 2, y - 5.5, 5.75, 'F2'));
+    ops.push(cellText(value, x + 2, y - h + 1.6, w - 5));
+  };
+
+  drawTopCell(
+    pdfBuilderLabel(builderConfig, 'jobNumber', 'DR TRAFFIC JOB#'),
+    jobNumber,
+    left,
+    top,
+    topWidths[0],
+    15.75,
+    34,
+  );
+  drawTopCell(
+    pdfBuilderLabel(builderConfig, 'jobName', 'JOB NAME:'),
+    jobName,
+    left + topWidths[0],
+    top,
+    topWidths[1],
+    15.75,
+    31,
+  );
+  drawTopCell(
+    pdfBuilderLabel(builderConfig, 'workDate', 'DATE:'),
+    dateValue,
+    left + topWidths[0] + topWidths[1],
+    top,
+    topWidths[2],
+    15.75,
+    24,
+  );
+  top -= 15.75;
+  drawTopCell(
+    pdfBuilderLabel(builderConfig, 'description', 'DESCRIPTION OF WORK:'),
+    description,
+    left,
+    top,
+    width,
+    16.5,
+    116,
+  );
+  top -= 16.5;
+  drawTopCell(
+    pdfBuilderLabel(builderConfig, 'client', 'CLIENT:'),
+    client,
+    left,
+    top,
+    topWidths[0] + topWidths[1],
+    15.75,
+    72,
+  );
+  drawTopCell(
+    pdfBuilderLabel(builderConfig, 'customerOrderNumber', 'CUSTOMER ORDER #'),
+    customerOrder,
+    left + topWidths[0] + topWidths[1],
+    top,
+    topWidths[2],
+    15.75,
+    31,
+  );
+  top -= 15.75;
+  drawTopCell(
+    pdfBuilderLabel(builderConfig, 'contact', 'CONTACT:'),
+    contact,
+    left,
+    top,
+    topWidths[0] + topWidths[1],
+    15.75,
+    72,
+  );
+  const shiftX = left + topWidths[0] + topWidths[1];
+  ops.push(pdfRect(shiftX, top - 15.75, topWidths[2], 15.75));
+  ops.push(
+    pdfText(
+      pdfBuilderLabel(builderConfig, 'workShift', 'WORK SHIFT'),
+      shiftX + 2,
+      top - 5.5,
+      5.25,
+      'F2',
+    ),
+  );
+  ops.push(cellText(shift, shiftX + 2, top - 14.15, topWidths[2] - 4));
+  top -= 15.75;
 
   const mappedTypes = mappedPdfField(data, builderConfig, 'workOrderTypes');
-  // Planned categories belong to the shift, even before actual quantities are reported.
-  const plannedSales = Array.isArray(shiftRecord.plannedMaterials) &&
-    shiftRecord.plannedMaterials.some((row) =>
-      normalizeWorkOrderPdfType(String(recordValue(row)?.type ?? '')) === 'daily crew sales');
-  const materialTypes = context.materials.map((material) => material.type || '');
-  // Shift Details stores the selected group on the usage row. The catalog
-  // type may differ from that group or the builder may map another field.
-  const usageSales = findPlannedMaterialUsageRows(data).some(
-    (row) => normalizeWorkOrderPdfType(String(row.type)) === 'daily crew sales',
-  );
-  if (plannedSales || usageSales) materialTypes.push('Daily Crew Sales');
-  const typeChecks = mappedTypes.configured
-    ? workOrderPdfTypeChecks(
-        Array.isArray(mappedTypes.value)
-          ? mappedTypes.value.filter(
-              (value): value is string => typeof value === 'string',
-            )
-          : [],
-        materialTypes.filter((type) => normalizeWorkOrderPdfType(type) === 'daily crew sales'),
-      )
-    : workOrderPdfTypeChecks(
-        context.workOrderTypes,
-        materialTypes.filter(Boolean),
+  const selectedTypes = mappedTypes.configured
+    ? Array.isArray(mappedTypes.value)
+      ? mappedTypes.value.filter((value): value is string => typeof value === 'string')
+      : []
+    : context.workOrderTypes;
+  const plannedMaterials = Array.isArray(shiftRecord.plannedMaterials)
+    ? shiftRecord.plannedMaterials
+    : [];
+  const typeChecks = workOrderPdfTypeChecks(selectedTypes, [
+    ...context.materials.map((material) => material.type || ''),
+    ...plannedMaterials.map((row) => String(recordValue(row)?.type ?? '')),
+    ...findPlannedMaterialUsageRows(data).map((row) => String(row.type ?? '')),
+  ]);
+  let checkX = left;
+  const checkWidth = width / typeChecks.length;
+  if (showTypes)
+    typeChecks.forEach(({ label, checked }) => {
+      ops.push(pdfRect(checkX, top - 16.5, checkWidth, 16.5));
+      const fontSize = Math.max(
+        4.4,
+        Math.min(6.75, 42 / Math.max(6, label.length)),
       );
-  if (showTypes) {
-    const span = width / typeChecks.length;
-    typeChecks.forEach(({ label: name, checked }, i) => {
-      const x = left + i * span;
-      ops.push(pdfRect(x, top - 19, span, 19), pdfRect(x + 5, top - 14, 9, 9));
+      const labelAreaWidth = Math.max(10, checkWidth - 15);
+      const visibleLabel = fitText(
+        label.toUpperCase(),
+        Math.max(5, Math.floor(labelAreaWidth / (fontSize * 0.52))),
+      );
+      const labelWidth = visibleLabel.length * fontSize * 0.52;
+      const boxSize = 5;
+      const contentX = checkX + Math.max(2, (labelAreaWidth - labelWidth) / 2);
+      const boxX = checkX + checkWidth - boxSize - 4;
+      const baselineY = top - 10.5;
+      ops.push(pdfText(visibleLabel, contentX, baselineY, fontSize, 'F2'));
+      ops.push(pdfRect(boxX, baselineY - 1, boxSize, boxSize));
       if (checked) {
-        ops.push(pdfLine(x + 6, top - 10, x + 9, top - 13));
-        ops.push(pdfLine(x + 9, top - 13, x + 13, top - 6));
+        ops.push(pdfLine(boxX + 1, baselineY + 1, boxX + 2.2, baselineY - 0.2));
+        ops.push(
+          pdfLine(boxX + 2.2, baselineY - 0.2, boxX + 4.4, baselineY + 3.4),
+        );
       }
-      write(ops, name.toUpperCase(), x + 19, top - 13, span - 22, true);
+      checkX += checkWidth;
     });
-    top -= 19;
+  top -= 16.5;
+
+  const workPercentages = [32.1, 5.8, 6.8, 5.5, 5.3, 5.3, 5.9, 7.6, 25.7];
+  const workCols = workPercentages.map(
+    (percentage) => (width * percentage) / 100,
+  );
+  const workXs: number[] = [];
+  let workX = left;
+  workCols.forEach((columnWidth) => {
+    workXs.push(workX);
+    workX += columnWidth;
+  });
+
+  const sectionHeight = 14.25;
+  const laborWidth = workCols
+    .slice(0, 3)
+    .reduce((sum, value) => sum + value, 0);
+  const hoursWidth = workCols
+    .slice(3, 7)
+    .reduce((sum, value) => sum + value, 0);
+  const equipmentWidth = workCols
+    .slice(7)
+    .reduce((sum, value) => sum + value, 0);
+  ops.push(
+    pdfFillRect(left, top - sectionHeight, laborWidth, sectionHeight, accent),
+  );
+  ops.push(
+    pdfFillRect(
+      left + laborWidth,
+      top - sectionHeight,
+      hoursWidth,
+      sectionHeight,
+      accent,
+    ),
+  );
+  ops.push(
+    pdfFillRect(
+      left + laborWidth + hoursWidth,
+      top - sectionHeight,
+      equipmentWidth,
+      sectionHeight,
+      accent,
+    ),
+  );
+  ops.push(pdfRect(left, top - sectionHeight, laborWidth, sectionHeight));
+  ops.push(
+    pdfRect(left + laborWidth, top - sectionHeight, hoursWidth, sectionHeight),
+  );
+  ops.push(
+    pdfRect(
+      left + laborWidth + hoursWidth,
+      top - sectionHeight,
+      equipmentWidth,
+      sectionHeight,
+    ),
+  );
+  if (showLabor) {
+    ops.push(
+      pdfText(
+        pdfBuilderLabel(builderConfig, 'labor', 'LABOR'),
+        left + laborWidth / 2 - 13,
+        top - 10,
+        6.75,
+        'F2',
+      ),
+    );
+    ops.push(
+      pdfText(
+        pdfBuilderLabel(builderConfig, 'hours', 'HOURS'),
+        left + laborWidth + hoursWidth / 2 - 14,
+        top - 10,
+        6.75,
+        'F2',
+      ),
+    );
   }
+  if (showEquipment)
+    ops.push(
+      pdfText(
+        pdfBuilderLabel(builderConfig, 'equipment', 'EQUIPMENT'),
+        left + laborWidth + hoursWidth + equipmentWidth / 2 - 20,
+        top - 10,
+        6.75,
+        'F2',
+      ),
+    );
+  top -= sectionHeight;
+
   const workHeaders = [
     showLabor
       ? pdfBuilderLabel(builderConfig, 'employeeName', 'EMPLOYEE NAME')
@@ -1919,6 +2106,23 @@ export function buildWorkOrderPdf(
         )
       : '',
   ];
+  const columnHeight = 12.75;
+  workCols.forEach((columnWidth, index) => {
+    ops.push(
+      pdfRect(workXs[index], top - columnHeight, columnWidth, columnHeight),
+    );
+    const header = fitWorkOrderText(workHeaders[index], columnWidth - 4, 5.25);
+    ops.push(
+      pdfText(
+        header.text,
+        workXs[index] + Math.max(2, (columnWidth - textWidth(header.text, header.size)) / 2),
+        top - 8.7,
+        header.size,
+      ),
+    );
+  });
+  top -= columnHeight;
+
   const totalHours = (worker: WorkOrderPdfWorker) =>
     Number(worker.regularHours || 0) +
     Number(worker.overtimeHours || 0) +
@@ -1934,99 +2138,725 @@ export function buildWorkOrderPdf(
   const equipmentRows = [...context.equipment].sort((a, b) =>
     byId.compare(a.identifier, b.identifier),
   );
-  const crewWidths = [147, 53, 53, 35, 32, 32, 36, 52, width - 440];
-  function crewTable(page: string[], y: number, offset: number, count: number) {
-    row(page, y, [253, 135, width - 388], [
-      showLabor ? label('labor', 'LABOR') : '',
-      showLabor ? label('hours', 'HOURS') : '',
-      showEquipment ? label('equipment', 'EQUIPMENT') : '',
-    ], true);
-    row(page, y - 15, crewWidths, workHeaders, true);
-    y -= 30;
-    for (let i = offset; i < offset + count; i++) {
-      const worker = showLabor ? workers[i] : undefined;
-      const a = showEquipment ? equipmentRows[2 * i] : undefined;
-      const b = showEquipment ? equipmentRows[2 * i + 1] : undefined;
-      row(page, y, crewWidths, [
-        worker?.workerName, worker && formatPdfClock(worker.startTime),
-        worker && formatPdfClock(worker.endTime), worker?.regularHours,
-        worker?.overtimeHours, worker?.doubleTimeHours, worker && hoursText(worker),
-        a?.identifier, a?.description,
-      ]);
-      row(page, y - 15, [147, 106, 135, 52, width - 440], [
-        showLabor ? 'Sign' : '', worker?.roleName,
-        worker ? 'Lunch: ' + (worker.lunchTaken ? 'Yes' : 'No') +
-          '   Breaks: ' + (worker.lunchTaken || worker.breakMinutes > 0 ? 'Yes' : 'No') : '',
-        b?.identifier, b?.description,
-      ]);
-      if (worker?.signature) drawSignature(page, images, worker.signature, left + 32, y - 29, 110, 13);
-      y -= 30;
+  const rowCount = builderConfig?.layout?.workerRows ?? 7;
+  const workerBlockHeight = 157.5 / rowCount;
+  const workerSubRowHeight = workerBlockHeight / 2;
+  for (let index = 0; index < rowCount; index += 1) {
+    const worker = workers[index];
+    const equipmentTop = equipmentRows[index * 2];
+    const equipmentBottom = equipmentRows[index * 2 + 1];
+    const firstColumnSplit = workCols[0] * 0.821;
+    const breakAreaX = workXs[1];
+    const breakAreaWidth = workCols[1] + workCols[2];
+    const breakParts = [
+      breakAreaWidth * 0.253,
+      breakAreaWidth * 0.458,
+      breakAreaWidth * 0.289,
+    ];
+
+    for (let row = 0; row < 2; row += 1) {
+      if (row === 0) {
+        workCols.forEach((columnWidth, columnIndex) => {
+          ops.push(
+            pdfRect(
+              workXs[columnIndex],
+              top - workerSubRowHeight,
+              columnWidth,
+              workerSubRowHeight,
+            ),
+          );
+        });
+      } else {
+        ops.push(
+          pdfRect(
+            workXs[0],
+            top - workerSubRowHeight,
+            workCols[0],
+            workerSubRowHeight,
+          ),
+        );
+        ops.push(
+          pdfRect(
+            breakAreaX,
+            top - workerSubRowHeight,
+            breakAreaWidth,
+            workerSubRowHeight,
+          ),
+        );
+        workCols.slice(3).forEach((columnWidth, offset) => {
+          const columnIndex = offset + 3;
+          ops.push(
+            pdfRect(
+              workXs[columnIndex],
+              top - workerSubRowHeight,
+              columnWidth,
+              workerSubRowHeight,
+            ),
+          );
+        });
+      }
+      top -= workerSubRowHeight;
     }
-    return y;
-  }
-  // Reserve enough space for the footer even at the densest builder settings.
-  const rows = Math.min(12, Math.max(1, builderConfig?.layout?.workerRows ?? 7));
-  const crewCount = Math.max(showLabor ? workers.length : 0, showEquipment ? Math.ceil(equipmentRows.length / 2) : 0);
-  if (showLabor || showEquipment) top = crewTable(ops, top, 0, rows);
-  for (let i = rows; i < crewCount; i += 21) {
-    crewTable(more('LABOR & EQUIPMENT - CONTINUED'), 696, i, Math.min(21, crewCount - i));
-  }
-  const materialWidths = [147, 110, 40, width - 297];
-  const noteLines = wrap(notes, materialWidths[3] - 6);
-  const materialCount = Math.min(builderConfig?.layout?.materialRows ?? 13,
-    Math.floor((top - 30 - 122) / 15));
-  const materialHeaders = [label('materialDescription', 'DESCRIPTION'),
-    label('materialType', 'TYPE'), label('materialQuantity', 'QTY')];
-  if (showMaterials || showNotes) {
-    row(ops, top, [297, width - 297], [
-      showMaterials ? label('materials', 'MATERIAL') : '',
-      showNotes ? label('notes', 'NOTES') : '',
-    ], true);
-    row(ops, top - 15, materialWidths, showMaterials ? materialHeaders : []);
-    top -= 30;
-    for (let i = 0; i < materialCount; i++) {
-      const item = showMaterials ? context.materials[i] : undefined;
-      row(ops, top, materialWidths, [item?.description, item?.type, item?.quantity,
-        showNotes ? noteLines[i] : '']);
-      top -= 15;
-    }
-  }
-  if (showMaterials) {
-    const widths = [300, 190, width - 490];
-    for (let i = materialCount; i < context.materials.length; i += 43) {
-      const page = more('MATERIALS - CONTINUED');
-      row(page, 696, widths, materialHeaders, true);
-      context.materials.slice(i, i + 43).forEach((item, j) =>
-        row(page, 681 - j * 15, widths, [item.description, item.type, item.quantity]));
-    }
-  }
-  if (showNotes) {
-    for (let i = materialCount; i < noteLines.length; i += 43) {
-      const page = more('NOTES - CONTINUED');
-      noteLines.slice(i, i + 43).forEach((line, j) => write(page, line, left + 5, 679 - j * 15, width - 10));
-    }
-  }
-  if (showSignatures) {
-    const { foremanSignature, customerSignature } = findWorkOrderFooterSignatures(
-      data, template, context.workers, builderConfig,
+
+    const blockTop = top + workerBlockHeight;
+    const personBaseline = blockTop - workerSubRowHeight + 2.5;
+    const signBaseline = top + 2.5;
+    ops.push(
+      pdfLine(
+        left + firstColumnSplit,
+        blockTop,
+        left + firstColumnSplit,
+        blockTop - workerBlockHeight,
+      ),
     );
-    if (foremanSignature) drawSignature(ops, images, foremanSignature, left + 5, 91, 240, 29);
-    if (customerSignature) drawSignature(ops, images, customerSignature, left + 303, 91, 250, 29);
-    ops.push(pdfLine(left, 89, left + 265, 89), pdfLine(left + 293, 89, left + width, 89));
-    write(ops, label('leadSignature', 'DR TRAFFIC REP. (NAME)'), left, 75, 263, true);
-    write(ops, label('customerSignature', 'OWNER / GENERAL CONTRACTOR REP. (NAME)'), left + 293, 75, width - 293, true);
-    write(ops, 'I hereby acknowledge the satisfactory completion of the above described work and accept the Terms &', left, 56, width);
-    write(ops, 'Conditions on the reverse side.', left, 42, width);
-  }
-  if (fullTextDetails.length) {
-    write(ops, 'Numbered references [n]: complete text on FULL TEXT DETAILS pages.', left, 18, width);
-    const lines = fullTextDetails.flatMap((text, i) => wrap('[' + (i + 1) + '] ' + text, width - 12));
-    for (let i = 0; i < lines.length; i += 43) {
-      const page = more('WORK ORDER - FULL TEXT DETAILS');
-      lines.slice(i, i + 43).forEach((line, j) => write(page, line, left + 5, 679 - j * 15, width - 10));
+    ops.push(
+      pdfLine(
+        breakAreaX + breakParts[0],
+        blockTop - workerSubRowHeight,
+        breakAreaX + breakParts[0],
+        top,
+      ),
+    );
+    ops.push(
+      pdfLine(
+        breakAreaX + breakParts[0] + breakParts[1],
+        blockTop - workerSubRowHeight,
+        breakAreaX + breakParts[0] + breakParts[1],
+        top,
+      ),
+    );
+
+    if (showLabor)
+      ops.push(pdfText('Name', left + 2, personBaseline, 5.25, 'F2'));
+    if (showLabor)
+      ops.push(
+        pdfText(
+          'SHIFT',
+          left + firstColumnSplit + 2,
+          personBaseline,
+          5.25,
+          'F2',
+        ),
+      );
+    if (showLabor)
+      ops.push(pdfText('Sign', left + 2, signBaseline, 5.25, 'F2'));
+    if (showLabor)
+      ops.push(
+        pdfText(
+          'Lunch:',
+          left + firstColumnSplit + 2,
+          signBaseline,
+          5.25,
+          'F2',
+        ),
+      );
+    if (showLabor)
+      ops.push(
+        pdfRect(breakAreaX + breakParts[0] / 2 - 2.5, signBaseline - 1, 5, 5),
+      );
+    if (showLabor)
+      ops.push(
+        pdfText(
+          'Breaks:',
+          breakAreaX + breakParts[0] + 3,
+          signBaseline,
+          5.25,
+          'F2',
+        ),
+      );
+    if (showLabor)
+      ops.push(
+        pdfRect(
+          breakAreaX + breakParts[0] + breakParts[1] + breakParts[2] / 2 - 2.5,
+          signBaseline - 1,
+          5,
+          5,
+        ),
+      );
+
+    if (showLabor && worker) {
+      ops.push(
+        cellText(
+          worker.workerName,
+          left + 31,
+          personBaseline,
+          firstColumnSplit - 34,
+        ),
+      );
+      ops.push(
+        cellText(
+          formatPdfClock(worker.startTime),
+          workXs[1] + 2,
+          personBaseline,
+          workCols[1] - 4,
+        ),
+      );
+      ops.push(
+        cellText(
+          formatPdfClock(worker.endTime),
+          workXs[2] + 2,
+          personBaseline,
+          workCols[2] - 4,
+        ),
+      );
+      ops.push(
+        cellText(
+          String(worker.regularHours),
+          workXs[3] + 4,
+          personBaseline,
+          workCols[3] - 8,
+        ),
+      );
+      ops.push(
+        cellText(
+          String(worker.overtimeHours),
+          workXs[4] + 4,
+          personBaseline,
+          workCols[4] - 8,
+        ),
+      );
+      ops.push(
+        cellText(
+          String(worker.doubleTimeHours),
+          workXs[5] + 4,
+          personBaseline,
+          workCols[5] - 8,
+        ),
+      );
+      if (worker.lunchTaken) {
+        ops.push(
+          pdfLine(
+            breakAreaX + breakParts[0] / 2 - 1.5,
+            signBaseline + 1,
+            breakAreaX + breakParts[0] / 2 - 0.2,
+            signBaseline,
+          ),
+        );
+        ops.push(
+          pdfLine(
+            breakAreaX + breakParts[0] / 2 - 0.2,
+            signBaseline,
+            breakAreaX + breakParts[0] / 2 + 2,
+            signBaseline + 3.5,
+          ),
+        );
+      }
+      if (worker.lunchTaken || worker.breakMinutes > 0) {
+        const bx =
+          breakAreaX + breakParts[0] + breakParts[1] + breakParts[2] / 2;
+        ops.push(pdfLine(bx - 1.5, signBaseline + 1, bx - 0.2, signBaseline));
+        ops.push(pdfLine(bx - 0.2, signBaseline, bx + 2, signBaseline + 3.5));
+      }
+      if (worker.signature) {
+        const workerSignatureWidth = Math.min(82, firstColumnSplit - 38);
+        const workerSignatureHeight = Math.min(
+          workerBlockHeight - 4,
+          workerSubRowHeight + 4,
+        );
+        drawSignature(
+          ops,
+          images,
+          worker.signature,
+          left + firstColumnSplit - workerSignatureWidth - 7,
+          top - 2,
+          workerSignatureWidth,
+          workerSignatureHeight,
+          1,
+        );
+      }
+    }
+
+    const drawEquipment = (
+      equipment: WorkOrderPdfResource | undefined,
+      baseline: number,
+    ) => {
+      if (!equipment) return;
+      ops.push(
+        cellText(
+          equipment.identifier,
+          workXs[7] + 2,
+          baseline,
+          workCols[7] - 4,
+        ),
+      );
+      ops.push(
+        cellText(
+          equipment.description,
+          workXs[8] + 2,
+          baseline,
+          workCols[8] - 4,
+        ),
+      );
+    };
+    if (showEquipment) {
+      drawEquipment(equipmentTop, personBaseline);
+      drawEquipment(equipmentBottom, signBaseline);
+    }
+
+    if (showLabor && worker) {
+      ops.push(cellText(hoursText(worker), workXs[6] + 2, personBaseline, workCols[6] - 4));
     }
   }
-  return buildPdfContentPages(pages.map((page) => page.join('\n')), images);
+
+  const materialPercentages = [30, 13.7, 6.9, 49.4];
+  const materialCols = materialPercentages.map(
+    (percentage) => (width * percentage) / 100,
+  );
+  const materialXs: number[] = [];
+  let materialX = left;
+  materialCols.forEach((columnWidth) => {
+    materialXs.push(materialX);
+    materialX += columnWidth;
+  });
+  const materialWidth = materialCols
+    .slice(0, 3)
+    .reduce((sum, value) => sum + value, 0);
+  ops.push(
+    pdfFillRect(
+      left,
+      top - sectionHeight,
+      materialWidth,
+      sectionHeight,
+      accent,
+    ),
+  );
+  ops.push(
+    pdfFillRect(
+      left + materialWidth,
+      top - sectionHeight,
+      materialCols[3],
+      sectionHeight,
+      accent,
+    ),
+  );
+  ops.push(pdfRect(left, top - sectionHeight, materialWidth, sectionHeight));
+  ops.push(
+    pdfRect(
+      left + materialWidth,
+      top - sectionHeight,
+      materialCols[3],
+      sectionHeight,
+    ),
+  );
+  if (showMaterials)
+    ops.push(
+      pdfText(
+        pdfBuilderLabel(builderConfig, 'materials', 'MATERIAL'),
+        left + materialWidth / 2 - 16,
+        top - 10,
+        6.75,
+        'F2',
+      ),
+    );
+  if (showNotes)
+    ops.push(
+      pdfText(
+        pdfBuilderLabel(builderConfig, 'notes', 'NOTES'),
+        left + materialWidth + materialCols[3] / 2 - 11,
+        top - 10,
+        6.75,
+        'F2',
+      ),
+    );
+  top -= sectionHeight;
+
+  const materialHeaders = [
+    showMaterials
+      ? pdfBuilderLabel(builderConfig, 'materialDescription', 'DESCRIPTION')
+      : '',
+    showMaterials ? pdfBuilderLabel(builderConfig, 'materialType', 'TYPE') : '',
+    showMaterials
+      ? pdfBuilderLabel(builderConfig, 'materialQuantity', 'QTY')
+      : '',
+    '',
+  ];
+  materialCols.forEach((columnWidth, index) => {
+    ops.push(
+      pdfRect(materialXs[index], top - columnHeight, columnWidth, columnHeight),
+    );
+    if (materialHeaders[index]) {
+      ops.push(
+        pdfText(
+          materialHeaders[index],
+          materialXs[index] +
+            Math.max(2, columnWidth / 2 - materialHeaders[index].length * 1.4),
+          top - 8.7,
+          5.25,
+        ),
+      );
+    }
+  });
+  top -= columnHeight;
+
+  const materialRowCount = builderConfig?.layout?.materialRows ?? 13;
+  const materialRowHeight = 165.75 / materialRowCount;
+  const noteSize = contentSize;
+  const allNoteLines: string[] = [];
+  // Wrap to the actual Helvetica column width, including long permit numbers.
+  let line = '';
+  for (const word of notes.split(/\s+/)) {
+    if (line && textWidth(line + ' ' + word, noteSize) > materialCols[3] - 6) {
+      allNoteLines.push(line);
+      line = '';
+    }
+    if (line) line += ' ';
+    for (const char of word) {
+      if (textWidth(line + char, noteSize) > materialCols[3] - 6) {
+        allNoteLines.push(line);
+        line = '';
+      }
+      line += char;
+    }
+  }
+  if (line) allNoteLines.push(line);
+  const noteLines = allNoteLines.slice(0, materialRowCount);
+  for (let index = 0; index < materialRowCount; index += 1) {
+    const material = context.materials[index];
+    materialCols.forEach((columnWidth, columnIndex) => {
+      ops.push(
+        pdfRect(
+          materialXs[columnIndex],
+          top - materialRowHeight,
+          columnWidth,
+          materialRowHeight,
+        ),
+      );
+    });
+    if (showMaterials && material) {
+      const baseline = top - (materialRowHeight + contentSize * 0.7) / 2;
+      ops.push(
+        cellText(material.description, materialXs[0] + 2, baseline, materialCols[0] - 4),
+        cellText(material.type, materialXs[1] + 2, baseline, materialCols[1] - 4),
+        cellText(material.quantity, materialXs[2] + 2, baseline, materialCols[2] - 4),
+      );
+    }
+    if (showNotes && noteLines[index]) {
+      ops.push(
+        pdfText(
+          noteLines[index],
+          materialXs[3] + 3,
+          top - (materialRowHeight + noteSize * 0.7) / 2,
+          noteSize,
+        ),
+      );
+    }
+    top -= materialRowHeight;
+  }
+
+  const { foremanSignature, customerSignature } = findWorkOrderFooterSignatures(
+    data,
+    template,
+    context.workers,
+    builderConfig,
+  );
+
+  const footerY = 88;
+  if (showSignatures)
+    ops.push(
+      pdfText(
+        pdfBuilderLabel(
+          builderConfig,
+          'leadSignature',
+          'DR TRAFFIC REP. (NAME)',
+        ),
+        left + 2,
+        footerY,
+        5.6,
+        'F2',
+      ),
+    );
+  if (showSignatures)
+    ops.push(pdfLine(left + 101, footerY - 1, left + 247, footerY - 1));
+  if (showSignatures)
+    ops.push(
+      pdfText(
+        pdfBuilderLabel(
+          builderConfig,
+          'customerSignature',
+          'OWNER / GENERAL CONTRACTOR REP. (NAME)',
+        ),
+        left + 288,
+        footerY,
+        5.6,
+        'F2',
+      ),
+    );
+  if (showSignatures)
+    ops.push(pdfLine(left + 464, footerY - 1, left + 574, footerY - 1));
+  if (showSignatures && foremanSignature) {
+    drawSignature(
+      ops,
+      images,
+      foremanSignature,
+      left + 93,
+      footerY + 1,
+      165,
+      34,
+      0.88,
+    );
+  }
+  if (showSignatures && customerSignature) {
+    drawSignature(
+      ops,
+      images,
+      customerSignature,
+      left + 453,
+      footerY + 1,
+      126,
+      34,
+      0.88,
+    );
+  }
+  if (showSignatures)
+    ops.push(
+      pdfText(
+        'I hereby acknowledge the satisfactory completion of the above described work and accept the Terms &',
+        left + 288,
+        footerY - 10,
+        4.6,
+      ),
+    );
+  if (showSignatures)
+    ops.push(
+      pdfText('Conditions on the reverse side.', left + 288, footerY - 16, 4.6),
+    );
+
+  const continuationPages: string[] = [];
+  const addContinuationHeader = (pageOps: string[], title: string) => {
+    pageOps.push('0.65 w', '0 0 0 RG', pdfRect(17.64, 22, width, 748));
+    if (logo) pageOps.push('q 105 0 0 35 30 724 cm /Logo Do Q');
+    pageOps.push(pdfText(title, 220, 744, 11, 'F2'));
+    pageOps.push(pdfText('WORK ORDER', 220, 729, 8, 'F2'));
+    pageOps.push(cellText(compactId(displayNumber, 20), 282, 729, 305, 'F2'));
+    pageOps.push(cellText(`${fitText(jobNumber, 28)} - ${fitText(jobName, 48)}`, 220, 716, 365));
+  };
+
+  if (showLabor || showEquipment) {
+    const remainingWorkers = workers.slice(rowCount);
+    const remainingEquipment = equipmentRows.slice(rowCount * 2);
+    const totalContinuationRows = Math.max(
+      remainingWorkers.length,
+      Math.ceil(remainingEquipment.length / 2),
+    );
+    const rowsPerPage = 13;
+    for (
+      let offset = 0;
+      offset < totalContinuationRows;
+      offset += rowsPerPage
+    ) {
+      const pageOps: string[] = [];
+      addContinuationHeader(pageOps, 'LABOR & EQUIPMENT - CONTINUED');
+      const tableTop = 690;
+      const headers = [
+        pdfBuilderLabel(builderConfig, 'employeeName', 'EMPLOYEE NAME'),
+        'SIGNATURE',
+        pdfBuilderLabel(builderConfig, 'start', 'START'),
+        pdfBuilderLabel(builderConfig, 'end', 'END'),
+        pdfBuilderLabel(builderConfig, 'regularHours', 'REG'),
+        pdfBuilderLabel(builderConfig, 'overtimeHours', 'OT'),
+        pdfBuilderLabel(builderConfig, 'doubleTimeHours', 'DT'),
+        pdfBuilderLabel(builderConfig, 'equipmentHours', 'HRS'),
+        pdfBuilderLabel(builderConfig, 'equipment', 'EQUIPMENT'),
+      ];
+      const widths = [135, 90, 48, 48, 32, 32, 32, 34, 125];
+      const xs: number[] = [];
+      let currentX = left;
+      widths.forEach((columnWidth) => {
+        xs.push(currentX);
+        currentX += columnWidth;
+      });
+      widths.forEach((columnWidth, index) => {
+        pageOps.push(
+          pdfFillRect(xs[index], tableTop - 20, columnWidth, 20, accent),
+        );
+        pageOps.push(pdfRect(xs[index], tableTop - 20, columnWidth, 20));
+        pageOps.push(
+          pdfText(headers[index], xs[index] + 3, tableTop - 13, 5.8, 'F2'),
+        );
+      });
+      let rowTop = tableTop - 20;
+      for (let rowIndex = 0; rowIndex < rowsPerPage; rowIndex += 1) {
+        const absoluteIndex = offset + rowIndex;
+        const worker = remainingWorkers[absoluteIndex];
+        const equipmentA = remainingEquipment[absoluteIndex * 2];
+        const equipmentB = remainingEquipment[absoluteIndex * 2 + 1];
+        if (!worker && !equipmentA && !equipmentB) break;
+        const rowHeight = 46;
+        widths.forEach((columnWidth, index) => {
+          pageOps.push(
+            pdfRect(xs[index], rowTop - rowHeight, columnWidth, rowHeight),
+          );
+        });
+        if (showLabor && worker) {
+          pageOps.push(
+            cellText(worker.workerName, xs[0] + 3, rowTop - 15, widths[0] - 6, 'F2'),
+            cellText(worker.roleName, xs[0] + 3, rowTop - 29, widths[0] - 6),
+          );
+          const values = [
+            formatPdfClock(worker.startTime), formatPdfClock(worker.endTime),
+            worker.regularHours || 0, worker.overtimeHours || 0,
+            worker.doubleTimeHours || 0, hoursText(worker),
+          ];
+          values.forEach((value, index) => {
+            const col = index + 2;
+            pageOps.push(cellText(value, xs[col] + 3, rowTop - 20, widths[col] - 6));
+          });
+          if (worker.signature) {
+            drawSignature(
+              pageOps,
+              images,
+              worker.signature,
+              xs[1] + 3,
+              rowTop - rowHeight + 3,
+              widths[1] - 6,
+              rowHeight - 6,
+            );
+          }
+        }
+        if (showEquipment) {
+          const equipmentLines = [equipmentA, equipmentB].filter(
+            (item): item is WorkOrderPdfResource => Boolean(item),
+          );
+          equipmentLines.forEach((item, lineIndex) => {
+            const lineY = rowTop - 11 - lineIndex * 22;
+            pageOps.push(
+              cellText(item.identifier, xs[8] + 3, lineY, widths[8] - 6),
+            );
+            pageOps.push(
+              cellText(
+                item.description,
+                xs[8] + 3,
+                lineY - 11,
+                widths[8] - 6,
+              ),
+            );
+          });
+        }
+        rowTop -= rowHeight;
+      }
+      continuationPages.push(pageOps.join('\n'));
+    }
+  }
+
+  if (showMaterials) {
+    const remainingMaterials = context.materials.slice(materialRowCount);
+    const rowsPerPage = 32;
+    for (
+      let offset = 0;
+      offset < remainingMaterials.length;
+      offset += rowsPerPage
+    ) {
+      const pageOps: string[] = [];
+      addContinuationHeader(pageOps, 'MATERIALS - CONTINUED');
+      const tableTop = 690;
+      const widths = [330, 150, 96];
+      const xs = [left, left + widths[0], left + widths[0] + widths[1]];
+      [
+        pdfBuilderLabel(builderConfig, 'materialDescription', 'DESCRIPTION'),
+        pdfBuilderLabel(builderConfig, 'materialType', 'TYPE'),
+        pdfBuilderLabel(builderConfig, 'materialQuantity', 'QTY'),
+      ].forEach((header, index) => {
+        pageOps.push(
+          pdfFillRect(xs[index], tableTop - 20, widths[index], 20, accent),
+        );
+        pageOps.push(pdfRect(xs[index], tableTop - 20, widths[index], 20));
+        pageOps.push(pdfText(header, xs[index] + 4, tableTop - 13, 6, 'F2'));
+      });
+      let rowTop = tableTop - 20;
+      remainingMaterials
+        .slice(offset, offset + rowsPerPage)
+        .forEach((material) => {
+          const rowHeight = 18;
+          widths.forEach((columnWidth, index) =>
+            pageOps.push(
+              pdfRect(xs[index], rowTop - rowHeight, columnWidth, rowHeight),
+            ),
+          );
+          pageOps.push(
+            cellText(material.description, xs[0] + 4, rowTop - 12, widths[0] - 8),
+            cellText(material.type, xs[1] + 4, rowTop - 12, widths[1] - 8),
+            cellText(material.quantity, xs[2] + 4, rowTop - 12, widths[2] - 8),
+          );
+          rowTop -= rowHeight;
+        });
+      continuationPages.push(pageOps.join('\n'));
+    }
+  }
+
+  if (showNotes) {
+    const remainingNoteLines = allNoteLines.slice(materialRowCount);
+    const linesPerPage = 48;
+    for (
+      let offset = 0;
+      offset < remainingNoteLines.length;
+      offset += linesPerPage
+    ) {
+      const pageOps: string[] = [];
+      addContinuationHeader(pageOps, 'NOTES - CONTINUED');
+      pageOps.push(pdfFillRect(left, 670, width, 20, accent));
+      pageOps.push(pdfRect(left, 670, width, 20));
+      pageOps.push(
+        pdfText(
+          pdfBuilderLabel(builderConfig, 'notes', 'NOTES'),
+          left + 5,
+          677,
+          7,
+          'F2',
+        ),
+      );
+      let lineY = 652;
+      remainingNoteLines
+        .slice(offset, offset + linesPerPage)
+        .forEach((line) => {
+          pageOps.push(pdfText(line, left + 6, lineY, contentSize));
+          lineY -= 13;
+        });
+      continuationPages.push(pageOps.join('\n'));
+    }
+  }
+
+  if (fullTextDetails.length > 0) {
+    let detailOps: string[] = [];
+    let detailY = 0;
+    const nextDetailPage = () => {
+      if (detailOps.length) continuationPages.push(detailOps.join('\n'));
+      detailOps = [
+        ...(logo ? ['q 105 0 0 35 30 724 cm /Logo Do Q'] : []),
+        pdfText('WORK ORDER - FULL TEXT DETAILS', 220, 750, 12, 'F2'),
+      ];
+      detailY = 706;
+    };
+    nextDetailPage();
+    fullTextDetails.forEach((text, index) => {
+      const words = `[${index + 1}] ${text}`.split(' ');
+      let line = '';
+      const writeLine = () => {
+        if (detailY < 40) nextDetailPage();
+        detailOps.push(pdfText(line, left, detailY, contentSize));
+        detailY -= 13;
+        line = '';
+      };
+      for (const word of words) {
+        if (line && textWidth(`${line} ${word}`, contentSize) > width - 8) writeLine();
+        for (const character of `${line ? ' ' : ''}${word}`) {
+          if (textWidth(line + character, contentSize) > width - 8) writeLine();
+          line += character;
+        }
+      }
+      if (line) writeLine();
+      detailY -= 8;
+    });
+    if (detailOps.length) continuationPages.push(detailOps.join('\n'));
+    ops.push(
+      pdfText(
+        'Numbered references [n]: complete text on FULL TEXT DETAILS pages.',
+        left,
+        18,
+        6,
+      ),
+    );
+  }
+  return buildPdfContentPages([ops.join('\n'), ...continuationPages], images);
 }
 
 @Injectable()

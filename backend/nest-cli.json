@@ -4,6 +4,7 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
+    "assets": ["assets/drtraffic-logo-horizontal.png"],
     "plugins": [
       {
         "name": "@nestjs/swagger/plugin",

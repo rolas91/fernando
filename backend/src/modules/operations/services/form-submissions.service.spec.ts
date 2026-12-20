@@ -332,13 +332,28 @@ describe('workOrderPdfTypeChecks', () => {
     expect(selected).toEqual(['Sales', 'On Rent', 'Off Rent']);
   });
 
-  it('checks only exact normalized matches from the shift configuration', () => {
+  it.each([
+    ['Field Service', 'Field Services'],
+    ['Internal Sale', 'Internal Sales'],
+    ['Sales', 'Sale'],
+    ['On Rent', 'On Rents'],
+    ['Off Rent', 'Off Rents'],
+  ])('matches both forms of %s without selecting other boxes', (label, variant) => {
+    for (const name of [label, variant]) {
+      for (const value of [name, ' DAILY  CREW ' + name + ' ']) {
+        expect(workOrderPdfTypeChecks([], [value]).filter(item => item.checked))
+          .toEqual([{ label, checked: true }]);
+      }
+    }
+  });
+
+  it('accepts singular and plural categories from the shift configuration', () => {
     expect(
       workOrderPdfTypeChecks([' field   service ', 'ON RENT', 'Sale']),
     ).toEqual([
       { label: 'Field Service', checked: true },
       { label: 'Internal Sale', checked: false },
-      { label: 'Sales', checked: false },
+      { label: 'Sales', checked: true },
       { label: 'On Rent', checked: true },
       { label: 'Off Rent', checked: false },
     ]);
@@ -355,7 +370,23 @@ describe('Work Order PDF Builder layout', () => {
     data: {},
   } as any;
 
-  it('uses 11.5 pt on all pages, including wrapped notes and overflow material rows', () => {
+  it('prints the company logo on every page even with the header disabled', () => {
+    const pdf = buildWorkOrderPdf(
+      { ...submission, data: { notes: 'Site access instructions '.repeat(80) } },
+      template('Work Order'),
+      {
+        workers: [], equipment: [], workOrderTypes: [],
+        materials: [{ description: 'Long material description '.repeat(8), quantity: '1' }],
+      },
+      { layout: { sections: { header: false } } },
+    ).toString('latin1');
+    expect(pdf).toContain('FULL TEXT DETAILS');
+    expect(pdf).toContain('NOTES - CONTINUED');
+    const pages = Number(pdf.match(/\/Count (\d+)/)?.[1]);
+    expect(pdf.match(/\/Logo Do/g)).toHaveLength(pages);
+  });
+
+  it('keeps template sizes and uses 8.5 pt for notes and materials across pages', () => {
     const content = buildWorkOrderPdf(
       { ...submission, data: { notes: 'Location and registration number '.repeat(60) } },
       template('Work Order'), {
@@ -367,7 +398,12 @@ describe('Work Order PDF Builder layout', () => {
     ).toString('latin1');
     expect(content).toContain('NOTES - CONTINUED');
     expect(content).toContain('MATERIALS - CONTINUED');
-    expect([...new Set([...content.matchAll(/([0-9.]+) Tf/g)].map(m => m[1]))]).toEqual(['11.5']);
+    expect(content).toMatch(/ 5\.25 Tf[^\n]*\(EMPLOYEE NAME\)/);
+    expect(content).toMatch(/ 6\.75 Tf[^\n]*\(NOTES\)/);
+    expect(content).toMatch(/ 8\.5 Tf[^\n]*\(Location and registration/);
+    for (const item of [0, 16]) {
+      expect(content).toMatch(new RegExp(' 8[.]5 Tf[^\\n]*[(]Item ' + item + '[)]'));
+    }
   });
 
   it('checks Sales from the shift plan or edited usage even when no quantities were submitted initially', () => {
@@ -378,6 +414,9 @@ describe('Work Order PDF Builder layout', () => {
       }).toString('latin1');
     const sales = render([], {}, ['Sales']);
     expect(render([])).not.toBe(sales);
+    expect(render([{ type: 'Daily Crew Rental' }, { type: 'Daily Crew Sale' }])).toBe(sales);
+    expect(render([], { usage: { materials: [{ type: 'Daily Crew Internal Sales', actualQuantity: 2 }] } }))
+      .toBe(render([], {}, ['Internal Sale']));
     expect(render([{ type: 'Daily Crew Sales', estimatedQuantity: 1 }])).toBe(sales);
     expect(render([], { usage: { materials: [{ type: 'Daily Crew Sales', actualQuantity: 2 }] } })).toBe(sales);
     expect(render([{ type: 'Daily Crew Sales Return' }])).toBe(render([]));

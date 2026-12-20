@@ -422,6 +422,24 @@ describe('Work Order PDF Builder layout', () => {
     expect(render([{ type: 'Daily Crew Sales Return' }])).toBe(render([]));
   });
 
+  it('uses saved material IDs over stale legacy rows, including after removal', async () => {
+    const service = Object.assign(Object.create(FormSubmissionsService.prototype), {
+      workOrdersRepo: { findOne: async () => null },
+      projectsRepo: { findOne: async () => null },
+      materialsRepo: { find: async () => [{ id: 'cones', identifier: '1010', name: 'Cones' }] },
+    });
+    const type = 'Daily Crew Rental';
+    const load = (materials: unknown[]) => service.loadWorkOrderPdfContext({
+      ...submission, data: {
+        roleMaterialUsage: [{ type, materialId: 'old', actualQuantity: 10 }],
+        usage: { materials },
+      },
+    });
+    const context = await load([{ type, actualQuantity: 15 }, { type, materialId: 'cones', actualQuantity: 15 }]);
+    expect(context.materials).toEqual([{ type, identifier: '1010', description: '1010 - Cones', quantity: '15' }]);
+    expect((await load([])).materials).toEqual([]);
+  });
+
   it('renders client hours over stale submitted OT and includes office notes without internal notes', async () => {
     const service = Object.assign(Object.create(FormSubmissionsService.prototype), {
       workOrdersRepo: { findOne: async () => ({ id: 'wo-1' }) },

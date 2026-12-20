@@ -366,7 +366,7 @@ export const ShiftDetailView: React.FC<Props> = ({
     JSON.stringify(savedProcessedResources);
   const originalPdf = useMemo(
     () =>
-      context.formSubmissions.find((submission) => {
+      context.formSubmissions.filter((submission) => {
         if (
           submission.workOrderId !== workOrder.id ||
           !submission.pdfUrl ||
@@ -380,7 +380,11 @@ export const ShiftDetailView: React.FC<Props> = ({
         const key =
           `${template?.name || ''} ${template?.category || ''}`.toLowerCase();
         return Boolean(submission.pdfDirtyToken) || key.replace(/[_\s-]+/g, '').includes('workorder') || /\bwo\b/.test(key);
-      }) ?? null,
+      }).sort((a, b) =>
+        Number(b.status === 'submitted') - Number(a.status === 'submitted') ||
+        Number(b.shiftId === shift.id) - Number(a.shiftId === shift.id) ||
+        String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')),
+      )[0] ?? null,
     [context.formSubmissions, context.formTemplates, shift.id, workOrder.id],
   );
   const [pdfWarning, setPdfWarning] = useState(false);
@@ -430,7 +434,9 @@ export const ShiftDetailView: React.FC<Props> = ({
           submission.workOrderId === workOrder.id &&
           submission.shiftId === shift.id,
       )
-      .map((submission) => {
+      .map((summary) => {
+        const submission = workOrderPdfSubmission?.id === summary.id
+          ? workOrderPdfSubmission : summary;
         const template = context.formTemplates.find(
           (candidate) => candidate.id === submission.templateId,
         );
@@ -450,17 +456,24 @@ export const ShiftDetailView: React.FC<Props> = ({
           String(left.submission.submittedAt || ''),
         ),
       );
-    return candidates[0] || null;
-  }, [context.formSubmissions, context.formTemplates, shift.id, workOrder.id]);
+    const submitted = candidates.filter(({ submission }) => submission.status === 'submitted');
+    return submitted.find(({ submission }) => submission.id === workOrderPdfSubmission?.id)
+      ?? submitted[0] ?? candidates[0] ?? null;
+  }, [context.formSubmissions, context.formTemplates, shift.id, workOrder.id, workOrderPdfSubmission]);
 
   useEffect(() => {
+    if (editing && hasUnsavedResourceChanges) return;
     const value = resourceUsageTarget
       ? resourceUsageTarget.submission.data[resourceUsageTarget.fieldId]
       : null;
     const parsed = parseProcessedResourceUsage(value);
+    const legacy = resourceUsageTarget?.submission.data.roleMaterialUsage;
+    if (!Array.isArray((value as ProcessedResourceUsage | undefined)?.materials) && Array.isArray(legacy)) {
+      parsed.materials = legacy.filter((row) => row && typeof row.type === 'string');
+    }
     setProcessedResources(parsed);
     setSavedProcessedResources(parsed);
-  }, [resourceUsageTarget]);
+  }, [resourceUsageTarget, editing, hasUnsavedResourceChanges]);
 
   const visibleProcessedResources = editing
     ? processedResources
@@ -519,7 +532,7 @@ export const ShiftDetailView: React.FC<Props> = ({
       (row) => row.equipmentId,
     ).length,
     materials: visibleProcessedResources.materials.filter(
-      (row) => row.materialId,
+      (row) => row.materialId?.trim(),
     ).length,
     documents: documents.length,
     timesheets: timesheets.filter(
@@ -1045,9 +1058,8 @@ export const ShiftDetailView: React.FC<Props> = ({
                   const worker = context.workers.find(
                     (item) => item.id === row.workerId,
                   );
-                  const name = worker
-                    ? `${worker.firstName} ${worker.lastName}`.trim()
-                    : row.workerId;
+                  const name = [worker?.firstName, worker?.lastName]
+                    .filter(Boolean).join(' ').trim() || 'Worker';
                   return (
                     <li key={row.id} className="py-4 first:pt-0">
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -1393,12 +1405,12 @@ const ShiftResourcesTab = ({
   const singular = equipment ? 'equipment' : 'material';
   const Icon = equipment ? Truck : Package;
   const selectedIds = rows
-    .map((row) => (equipment ? row.equipmentId : row.materialId))
+    .map((row) => (equipment ? row.equipmentId : row.materialId?.trim()))
     .filter((id): id is string => typeof id === 'string' && Boolean(id));
   const optionById = new Map(options.map((option) => [option.id, option]));
   const selected = rows
     .map((row) => {
-      const id = equipment ? row.equipmentId : row.materialId;
+      const id = equipment ? row.equipmentId : row.materialId?.trim();
       if (!id) return null;
       const option = optionById.get(id);
       return {
@@ -1483,6 +1495,13 @@ const ShiftResourcesTab = ({
           </span>
         </header>
 
+        {!equipment && rows.map((row, index) =>
+          !row.materialId?.trim() && Number(row.actualQuantity) > 0 ? (
+            <p key={row.slotId || index} className="px-4 pt-3 text-sm text-amber-800">
+              {row.type} · Qty {row.actualQuantity} · Missing Material ID. Excluded from recorded materials.
+            </p>
+          ) : null,
+        )}
         <div className="grid gap-4 p-4 lg:grid-cols-2">
           {groups.map((group) => (
             <section

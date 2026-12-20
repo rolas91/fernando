@@ -593,7 +593,9 @@ function RoleResourceUsageField({
               color={themeColor('#7c3aed')}
             />
           </View>
-          {materialGroups.map((group) => (
+          {materialGroups.map((group) => {
+            const { count, totalUsed } = materialUsageSummary(materialUsage, group.type);
+            return (
             <View
               key={`material-group-${group.type}`}
               className="mt-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3"
@@ -634,32 +636,13 @@ function RoleResourceUsageField({
               <View className="mt-3 flex-row items-center justify-between">
                 <View>
                   <Text className="text-xs font-extrabold text-[#7c3aed] dark:text-[#c4b5fd]">
-                    Materials Used (
-                    {
-                      materialUsage.filter((row) => row.type === group.type)
-                        .length
-                    }
-                    )
+                    Materials Used ({count})
                   </Text>
                   <Text className="mt-0.5 text-xs font-extrabold text-[#182641] dark:text-[#f1f5f9]">
-                    Total Used:{' '}
-                    {materialUsage
-                      .filter((row) => row.type === group.type)
-                      .reduce(
-                        (total, row) =>
-                          total + Math.max(0, Number(row.actualQuantity) || 0),
-                        0,
-                      )}
+                    Total Used: {totalUsed}
                   </Text>
                 </View>
-                {group.estimatedQuantity > 0 &&
-                materialUsage
-                  .filter((row) => row.type === group.type)
-                  .reduce(
-                    (total, row) =>
-                      total + Math.max(0, Number(row.actualQuantity) || 0),
-                    0,
-                  ) === group.estimatedQuantity ? (
+                {group.estimatedQuantity > 0 && totalUsed === group.estimatedQuantity ? (
                   <View className="flex-row items-center gap-1">
                     <Text className="text-xs font-extrabold text-[#16a34a] dark:text-[#86efac]">
                       Matches estimate
@@ -843,7 +826,8 @@ function RoleResourceUsageField({
                 </Pressable>
               ) : null}
             </View>
-          ))}
+            );
+          })}
         </View>
       ) : null}
       {!disabled ? (
@@ -1101,9 +1085,27 @@ function formFieldValue(
   return existingData[field.id];
 }
 
+function materialUsageSummary(rows: ResourceUsageRow[], type: string) {
+  const selected = rows.filter(row => row.type === type && row.materialId?.trim());
+  return {
+    count: selected.length,
+    totalUsed: selected.reduce(
+      (sum, row) => sum + Math.max(0, Number(row.actualQuantity) || 0), 0,
+    ),
+  };
+}
+
+function missingMaterialId(value: unknown) {
+  const rows = (value as { materials?: ResourceUsageRow[] } | null)?.materials;
+  return Array.isArray(rows)
+    ? rows.find(row => Number(row?.actualQuantity) > 0 && !row.materialId?.trim())
+    : undefined;
+}
+
 function initializeResourceUsage(
   value: unknown,
   plans: FormContextPreview['resourcePlans'],
+  submitted = false,
 ): { equipment: ResourceUsageRow[]; materials: ResourceUsageRow[] } {
   const current =
     typeof value === 'object' && value !== null
@@ -1147,6 +1149,7 @@ function initializeResourceUsage(
       });
     }
   }
+  if (submitted && Array.isArray(current.materials)) return { equipment, materials };
   for (const group of plans?.materials ?? []) {
     for (const materialId of group.materialIds ?? []) {
       if (
@@ -3252,6 +3255,7 @@ export default function WorkOrderFormScreen() {
             ? initializeResourceUsage(
                 rawValue,
                 previewQuery.data?.resourcePlans,
+                existingSubmission?.status === 'submitted' && existingData[field.id] != null,
               )
             : rawValue;
         if (field.type === 'timesheet') {
@@ -3446,6 +3450,17 @@ export default function WorkOrderFormScreen() {
       return;
     }
     if (status === 'submitted') {
+      for (const field of selectedFields) {
+        if (field.type !== 'resource_usage') continue;
+        const invalid = missingMaterialId(values[field.id]);
+        if (invalid) {
+          Alert.alert(
+            'Missing Material ID',
+            (invalid.type || 'Materials') + ': select a Material ID or remove the unused quantity before submitting.',
+          );
+          return;
+        }
+      }
       const missing = selectedFields.filter(
         (field) => field.required && isEmpty(values[field.id]),
       );

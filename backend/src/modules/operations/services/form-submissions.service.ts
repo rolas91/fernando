@@ -319,12 +319,9 @@ function findResourceRows(
 
 function findPlannedMaterialUsageRows(data: Record<string, unknown>) {
   const direct = data.roleMaterialUsage;
-  const nested = Object.values(data).flatMap((value) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
-    const materials = (value as Record<string, unknown>).materials;
-    return Array.isArray(materials) ? materials : [];
-  });
-  const rows = [...(Array.isArray(direct) ? direct : []), ...nested];
+  const lists = Object.values(data).map(value => recordValue(value)?.materials).filter(Array.isArray);
+  // An explicitly saved materials list (including []) supersedes the legacy snapshot.
+  const rows = lists.length ? lists.flat() : Array.isArray(direct) ? direct : [];
   return rows.filter(
     (entry): entry is Record<string, unknown> =>
       typeof entry === 'object' &&
@@ -4471,10 +4468,11 @@ This is an automated notification from DR Traffic Control.`;
       equipmentSource,
       'equipmentId',
     );
-    const submittedMaterialResourceRows = findResourceRows(
-      materialSource,
-      'materialId',
-    );
+    const materialLists = Object.values(materialSource)
+      .map(value => recordValue(value)?.materials).filter(Array.isArray);
+    const submittedMaterialResourceRows = materialLists.length
+      ? materialLists.flat().filter(row => typeof row?.materialId === 'string')
+      : findResourceRows(materialSource, 'materialId');
     const roles = Array.isArray(shift?.roles)
       ? shift.roles
           .map(recordValue)
@@ -4673,7 +4671,8 @@ This is an automated notification from DR Traffic Control.`;
         quantity: '1',
       };
     });
-    const submittedMaterialRows = findPlannedMaterialUsageRows(materialSource);
+    const submittedMaterialRows = findPlannedMaterialUsageRows(materialSource)
+      .filter(row => !materialLists.length || String(row.materialId ?? '').trim());
     const submittedMaterialIds = new Set(
       submittedMaterialRows
         .map((row) => String(row.materialId ?? '').trim())

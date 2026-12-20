@@ -1067,8 +1067,12 @@ export const WORK_ORDER_PDF_TYPE_LABELS = [
   'Off Rent',
 ] as const;
 
-function normalizeWorkOrderPdfType(value: unknown): string {
-  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Match complete category names only, with or without the Daily Crew prefix.
+const workOrderTypeAliases = new Map<string, string>();
+for (const label of WORK_ORDER_PDF_TYPE_LABELS) {
+  const singular = label.toLowerCase().replace(/s$/, '');
+  workOrderTypeAliases.set(singular, label);
+  workOrderTypeAliases.set(singular + 's', label);
 }
 
 export function workOrderPdfTypeChecks(
@@ -1076,14 +1080,15 @@ export function workOrderPdfTypeChecks(
   materialTypes: string[] = [],
 ) {
   const selectedTypes = new Set(
-    [...workOrderTypes, ...materialTypes]
-      .map(normalizeWorkOrderPdfType)
-      .filter(Boolean),
+    [...workOrderTypes, ...materialTypes].map((value) => {
+      const category = String(value ?? '').trim().replace(/\s+/g, ' ')
+        .toLowerCase().replace(/^daily crew /, '');
+      return workOrderTypeAliases.get(category);
+    }),
   );
-  if (selectedTypes.has('daily crew sales')) selectedTypes.add('sales');
   return WORK_ORDER_PDF_TYPE_LABELS.map((label) => ({
     label,
-    checked: selectedTypes.has(normalizeWorkOrderPdfType(label)),
+    checked: selectedTypes.has(label),
   }));
 }
 
@@ -1950,30 +1955,19 @@ export function buildWorkOrderPdf(
   top -= 15.75;
 
   const mappedTypes = mappedPdfField(data, builderConfig, 'workOrderTypes');
-  // Planned categories belong to the shift, even before actual quantities are reported.
-  const plannedSales = Array.isArray(shiftRecord.plannedMaterials) &&
-    shiftRecord.plannedMaterials.some((row) =>
-      normalizeWorkOrderPdfType(String(recordValue(row)?.type ?? '')) === 'daily crew sales');
-  const materialTypes = context.materials.map((material) => material.type || '');
-  // Shift Details stores the selected group on the usage row. The catalog
-  // type may differ from that group or the builder may map another field.
-  const usageSales = findPlannedMaterialUsageRows(data).some(
-    (row) => normalizeWorkOrderPdfType(String(row.type)) === 'daily crew sales',
-  );
-  if (plannedSales || usageSales) materialTypes.push('Daily Crew Sales');
-  const typeChecks = mappedTypes.configured
-    ? workOrderPdfTypeChecks(
-        Array.isArray(mappedTypes.value)
-          ? mappedTypes.value.filter(
-              (value): value is string => typeof value === 'string',
-            )
-          : [],
-        materialTypes.filter((type) => normalizeWorkOrderPdfType(type) === 'daily crew sales'),
-      )
-    : workOrderPdfTypeChecks(
-        context.workOrderTypes,
-        materialTypes.filter(Boolean),
-      );
+  const selectedTypes = mappedTypes.configured
+    ? Array.isArray(mappedTypes.value)
+      ? mappedTypes.value.filter((value): value is string => typeof value === 'string')
+      : []
+    : context.workOrderTypes;
+  const plannedMaterials = Array.isArray(shiftRecord.plannedMaterials)
+    ? shiftRecord.plannedMaterials
+    : [];
+  const typeChecks = workOrderPdfTypeChecks(selectedTypes, [
+    ...context.materials.map((material) => material.type || ''),
+    ...plannedMaterials.map((row) => String(recordValue(row)?.type ?? '')),
+    ...findPlannedMaterialUsageRows(data).map((row) => String(row.type ?? '')),
+  ]);
   let checkX = left;
   const checkWidth = width / typeChecks.length;
   if (showTypes)

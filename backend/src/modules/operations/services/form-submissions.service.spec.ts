@@ -332,13 +332,28 @@ describe('workOrderPdfTypeChecks', () => {
     expect(selected).toEqual(['Sales', 'On Rent', 'Off Rent']);
   });
 
-  it('checks only exact normalized matches from the shift configuration', () => {
+  it.each([
+    ['Field Service', 'Field Services'],
+    ['Internal Sale', 'Internal Sales'],
+    ['Sales', 'Sale'],
+    ['On Rent', 'On Rents'],
+    ['Off Rent', 'Off Rents'],
+  ])('matches both forms of %s without selecting other boxes', (label, variant) => {
+    for (const name of [label, variant]) {
+      for (const value of [name, ' DAILY  CREW ' + name + ' ']) {
+        expect(workOrderPdfTypeChecks([], [value]).filter(item => item.checked))
+          .toEqual([{ label, checked: true }]);
+      }
+    }
+  });
+
+  it('accepts singular and plural categories from the shift configuration', () => {
     expect(
       workOrderPdfTypeChecks([' field   service ', 'ON RENT', 'Sale']),
     ).toEqual([
       { label: 'Field Service', checked: true },
       { label: 'Internal Sale', checked: false },
-      { label: 'Sales', checked: false },
+      { label: 'Sales', checked: true },
       { label: 'On Rent', checked: true },
       { label: 'Off Rent', checked: false },
     ]);
@@ -399,6 +414,9 @@ describe('Work Order PDF Builder layout', () => {
       }).toString('latin1');
     const sales = render([], {}, ['Sales']);
     expect(render([])).not.toBe(sales);
+    expect(render([{ type: 'Daily Crew Rental' }, { type: 'Daily Crew Sale' }])).toBe(sales);
+    expect(render([], { usage: { materials: [{ type: 'Daily Crew Internal Sales', actualQuantity: 2 }] } }))
+      .toBe(render([], {}, ['Internal Sale']));
     expect(render([{ type: 'Daily Crew Sales', estimatedQuantity: 1 }])).toBe(sales);
     expect(render([], { usage: { materials: [{ type: 'Daily Crew Sales', actualQuantity: 2 }] } })).toBe(sales);
     expect(render([{ type: 'Daily Crew Sales Return' }])).toBe(render([]));

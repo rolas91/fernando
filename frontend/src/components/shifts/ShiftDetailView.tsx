@@ -1,3 +1,4 @@
+import WorkOrderNotes from './WorkOrderNotes';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { AlertTriangle } from 'lucide-react';
@@ -79,7 +80,7 @@ const tabLabels: Array<{ id: Tab; label: string }> = [
   { id: 'materials', label: 'Materials' },
   { id: 'documents', label: 'Documents' },
   { id: 'timesheets', label: 'Timesheets' },
-  { id: 'workerNotes', label: 'Worker Notes' },
+  { id: 'workerNotes', label: 'WO Notes' },
 ];
 
 const cloneShift = (shift: Shift): Shift => ({
@@ -500,7 +501,11 @@ export const ShiftDetailView: React.FC<Props> = ({
   const workerNotes = collectShiftWorkerNotes(
     workOrder,
     shift.id,
-    context.formSubmissions,
+    context.formSubmissions.filter((item) => {
+      if (item.id === workOrderPdfSubmission?.id) return false;
+      const template = context.formTemplates.find((entry) => entry.id === item.templateId);
+      return !item.shiftId || !/work[ _-]*order/i.test([template?.name, template?.category].join(' '));
+    }),
     timesheets,
     context.settings.workOrderPdfBuilder,
   );
@@ -508,7 +513,7 @@ export const ShiftDetailView: React.FC<Props> = ({
   const counts: Record<Tab, number | undefined> = {
     details: undefined,
     workerNotes:
-      loadingTimesheets || timesheetError ? undefined : workerNotes.length,
+      loadingTimesheets || timesheetError ? undefined : workerNotes.length + (workOrderPdfSubmission ? 1 : 0),
     workers: workerIds.length,
     equipment: visibleProcessedResources.equipment.filter(
       (row) => row.equipmentId,
@@ -1007,11 +1012,16 @@ export const ShiftDetailView: React.FC<Props> = ({
         {tab === 'workerNotes' ? (
           <section aria-label="Worker Notes">
             <h2 className="text-base font-semibold text-slate-900">
-              Worker Notes
+              WO Notes
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               Work Order form notes and employee notes submitted from the app for this shift.
             </p>
+            <WorkOrderNotes workOrderId={workOrder.id} shiftId={shift.id} locked={isPmApproved}
+              onSaved={(saved) => {
+                if (saved.id === workOrderPdfSubmission?.id) queryClient.setQueryData(pdfKey, saved);
+                void onRefresh();
+              }} />
             {loadingTimesheets ? (
               <TableLoading label="Loading worker notes…" />
             ) : timesheetError ? (
@@ -1027,7 +1037,7 @@ export const ShiftDetailView: React.FC<Props> = ({
               </div>
             ) : workerNotes.length === 0 ? (
               <p className="py-8 text-sm text-slate-600">
-                No worker notes have been submitted for this shift.
+                No additional employee notes for this shift.
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-slate-200">

@@ -27,6 +27,37 @@ function setup() {
 }
 
 describe('Work Order PDF freshness', () => {
+  it('edits only the mapped mobile note and regenerates without resubmitting or sending email', async () => {
+    const { service, row } = setup();
+    const actor = { permissions: ['form-submissions.write'] };
+    Object.assign(row.data, { field7: 'Gate A', notes: 'Other field' });
+    service.companySettings = { findAll: async () => [{ workOrderPdfBuilder: {
+      templateId: 'wo', fields: { notes: 'field7' },
+    } }] };
+    const builder = {
+      update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn(async () => {
+        row.data = JSON.parse(builder.setParameter.mock.calls[0][1]);
+        row.pdfDirtyToken = builder.set.mock.calls[0][0].pdfDirtyToken;
+        return { affected: 1 };
+      }),
+    };
+    service.repo.createQueryBuilder = () => builder;
+    const mail = jest.spyOn(service, 'sendClientWorkOrderCopy');
+    const change = { field: 'field7', previous: 'Gate A', value: 'Gate B' };
+    await expect(service.saveWorkerNotes('sub', [change], { permissions: [] })).rejects.toThrow('permission');
+    await expect(service.saveWorkerNotes('sub', [{ ...change, field: 'notes' }], actor)).rejects.toThrow('text fields');
+    await expect(service.saveWorkerNotes('sub', [{ ...change, previous: 'old' }], actor)).rejects.toThrow('changed');
+    expect(builder.execute).not.toHaveBeenCalled();
+    const saved = await service.saveWorkerNotes('sub', [change], actor);
+    expect(saved.data).toMatchObject({ field7: 'Gate B', notes: 'Other field' });
+    expect(saved.pdfUrl).toBe('new.pdf');
+    expect(saved.pdfDirtyToken).toBeNull();
+    expect(mail).not.toHaveBeenCalled();
+  });
+
   it('marks only changed client-facing shifts and skips approved records', () => {
     const rows = ['a', 'b', 'c', 'd'].map(id => ({
       id, date: '2026-12-16', pmApprovedAt: id === 'b' ? 'locked' : null,

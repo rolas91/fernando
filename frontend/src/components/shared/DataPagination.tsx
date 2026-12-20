@@ -13,6 +13,8 @@ export default function DataPagination({
   onPage,
   onPageSize,
   busy = false,
+  choices = PAGE_SIZE_OPTIONS,
+  showAll,
   itemLabel = 'records',
   className = '',
 }: {
@@ -22,12 +24,14 @@ export default function DataPagination({
   onPage: (page: number) => void;
   onPageSize: (size: number) => void;
   busy?: boolean;
+  choices?: readonly number[];
+  showAll?: boolean;
   itemLabel?: string;
   className?: string;
 }) {
   const range = paginationRange(page, pageSize, total ?? 0);
   const numbers = paginationNumbers(range.current, range.pages);
-  const sizes = [...new Set<number>([...PAGE_SIZE_OPTIONS, pageSize])].sort(
+  const sizes = [...new Set<number>([...choices, ...(showAll ? [] : [pageSize])])].sort(
     (a, b) => a - b,
   );
   const button =
@@ -55,7 +59,7 @@ export default function DataPagination({
         <label className="data-pagination__size flex items-center gap-2">
           <span>Rows per page</span>
           <select
-            value={pageSize}
+            value={showAll ? 0 : pageSize}
             disabled={busy}
             onChange={(event) => onPageSize(Number(event.target.value))}
             className="min-h-11 rounded-md border border-gray-200 bg-white px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 disabled:opacity-40"
@@ -65,6 +69,7 @@ export default function DataPagination({
                 {size}
               </option>
             ))}
+            {showAll !== undefined && <option value={0}>All</option>}
           </select>
         </label>
         <div className="data-pagination__navigation">

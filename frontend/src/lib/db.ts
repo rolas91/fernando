@@ -1161,6 +1161,14 @@ export async function dbPreviewWorkOrderPdfBuilder(
   return res.blob();
 }
 
+export function dbSaveWorkerNotes(
+  id: string, changes: { field: string; previous: string; value: string }[],
+) {
+  return request<FormSubmission>('/form-submissions/' + encodeURIComponent(id) + '/worker-notes', {
+    method: 'PATCH', body: JSON.stringify({ changes }),
+  });
+}
+
 export function dbSaveWorkOrderNotes(id: string, notes: string, previousNotes: string) {
   return request<FormSubmission>(
     '/form-submissions/' + encodeURIComponent(id) + '/office-notes',
@@ -1785,8 +1793,16 @@ export function fetchScheduleAssignmentScope(from: string, to: string, signal?: 
 export async function fetchCompleteAssignmentRecords(ids:string[],signal?:AbortSignal) {
   const batches: string[][] = [];
   for (let index = 0; index < ids.length; index += 32) batches.push(ids.slice(index, index + 32));
-  const records = await Promise.all(batches.map(batch => request<WorkOrder[]>('/work-orders/views/assignments/records?' + new URLSearchParams({ids:JSON.stringify(batch)}), {signal})));
-  return records.flat();
+  // Keep the calendar's All option from issuing every request at once.
+  const records: WorkOrder[] = [];
+  for (let i = 0; i < batches.length; i += 3) {
+    const group = await Promise.all(batches.slice(i, i + 3).map(batch =>
+      request<WorkOrder[]>('/work-orders/views/assignments/records?' +
+        new URLSearchParams({ ids: JSON.stringify(batch) }), { signal }),
+    ));
+    records.push(...group.flat());
+  }
+  return records;
 }
 export function fetchAssignmentPage(filters:Record<string,string>,page:number,signal?:AbortSignal,pageSize=25) { return request<PagedResult<WorkOrder>>('/work-orders/views/assignments/page?'+new URLSearchParams({...filters,page:String(page),limit:String(pageSize)}),{signal}); }
 export function fetchAssignmentRecord(id:string,signal?:AbortSignal) {return request<WorkOrder>('/work-orders/views/assignments/record/'+encodeURIComponent(id),{signal});}

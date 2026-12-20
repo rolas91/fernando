@@ -355,6 +355,34 @@ describe('Work Order PDF Builder layout', () => {
     data: {},
   } as any;
 
+  it('uses 11.5 pt on all pages, including wrapped notes and overflow material rows', () => {
+    const content = buildWorkOrderPdf(
+      { ...submission, data: { notes: 'Location and registration number '.repeat(60) } },
+      template('Work Order'), {
+        workers: [], equipment: [], workOrderTypes: [],
+        materials: Array.from({ length: 17 }, (_, index) => ({
+          identifier: String(index), description: 'Item ' + index, quantity: '10',
+        })),
+      },
+    ).toString('latin1');
+    expect(content).toContain('NOTES - CONTINUED');
+    expect(content).toContain('MATERIALS - CONTINUED');
+    expect([...new Set([...content.matchAll(/([0-9.]+) Tf/g)].map(m => m[1]))]).toEqual(['11.5']);
+  });
+
+  it('checks Sales from the shift plan or edited usage even when no quantities were submitted initially', () => {
+    const render = (plannedMaterials: unknown[], data: object = {}, workOrderTypes: string[] = []) =>
+      buildWorkOrderPdf({ ...submission, data }, template('Work Order'), {
+        workers: [], equipment: [], materials: [], workOrderTypes,
+        shift: { plannedMaterials },
+      }).toString('latin1');
+    const sales = render([], {}, ['Sales']);
+    expect(render([])).not.toBe(sales);
+    expect(render([{ type: 'Daily Crew Sales', estimatedQuantity: 1 }])).toBe(sales);
+    expect(render([], { usage: { materials: [{ type: 'Daily Crew Sales', actualQuantity: 2 }] } })).toBe(sales);
+    expect(render([{ type: 'Daily Crew Sales Return' }])).toBe(render([]));
+  });
+
   it('renders client hours over stale submitted OT and includes office notes without internal notes', async () => {
     const service = Object.assign(Object.create(FormSubmissionsService.prototype), {
       workOrdersRepo: { findOne: async () => ({ id: 'wo-1' }) },

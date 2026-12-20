@@ -1,3 +1,4 @@
+import WorkOrderNotes from '../shifts/WorkOrderNotes';
 import { RequesterFields } from '../shared/RequesterFields';
 import { notificationLocation } from '@/lib/navigationPoint';
 import type { NavigationPoint } from '@/lib/navigationPoint';
@@ -164,6 +165,8 @@ interface SchedulerCalendarViewProps {
   onOpenNewWO?: () => void;
   onFocusProject?: (projectId: string) => void;
 }
+
+const calendarSizes = [10, 25, 50, 75, 100, 125, 150, 175, 200] as const;
 
 const startOfWeek = (date: Date) => {
   const d = new Date(date);
@@ -912,7 +915,11 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
   ]);
 
   const pageScopeKey = JSON.stringify([dateStrsInCalendarScope, filterStartDate, filterEndDate, selectedProject, schedulerSearchQuery, scheduleStripTab, selectedShiftStatusFilter]);
-  const pagination = usePagePosition(pageScopeKey, filteredCalendarWorkOrders.length);
+  const [showAll, setShowAll] = useState(false);
+  const position = usePagePosition(pageScopeKey, filteredCalendarWorkOrders.length, 25, calendarSizes);
+  const pagination = showAll
+    ? { ...position, page: 1, pageSize: Math.max(1, filteredCalendarWorkOrders.length) }
+    : position;
   const pageSummaries = useMemo(() => filteredCalendarWorkOrders.slice((pagination.page - 1) * pagination.pageSize, pagination.page * pagination.pageSize), [filteredCalendarWorkOrders, pagination.page, pagination.pageSize]);
   const requestedIds = [...new Set([...pageSummaries.map(row => row.id), detailSidebarWoId, editingWO?.id, editingShift?.woId, quickAddCell?.woId, shiftDetailsPanel?.woId, shiftChatPanel?.woId].filter(Boolean) as string[])];
   const requestedKey = JSON.stringify(requestedIds);
@@ -3172,7 +3179,12 @@ const SchedulerCalendarView: React.FC<SchedulerCalendarViewProps> = ({
         )}
       </div>
 
-        <div className="shrink-0"><DataPagination page={pagination.page} total={filteredCalendarWorkOrders.length} pageSize={pagination.pageSize} onPage={pagination.setPage} onPageSize={pagination.setPageSize} busy={scopeRead.isFetching || completeRecords.isFetching || !pageLoaded} itemLabel="assignments" className="border-t border-gray-200 px-4" /></div>
+        <div className="shrink-0"><DataPagination page={pagination.page} total={filteredCalendarWorkOrders.length} pageSize={pagination.pageSize} onPage={pagination.setPage} choices={calendarSizes} showAll={showAll}
+          onPageSize={(size) => {
+            setShowAll(size === 0);
+            if (size) position.setPageSize(size);
+            else position.setPage(1);
+          }} busy={scopeRead.isFetching || completeRecords.isFetching || !pageLoaded} itemLabel="assignments" className="border-t border-gray-200 px-4" /></div>
 
       {}
       {quickAddCell && (
@@ -4253,7 +4265,7 @@ const EditShiftModal: React.FC<{
     null,
   );
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'details' | 'workers' | 'equipment'
+    'overview' | 'details' | 'workers' | 'equipment' | 'woNotes'
   >('overview');
   const [shiftStatus, setShiftStatus] = useState(
     shift.cancelled ? 'shift_cancelled' : shift.status || '',
@@ -4953,6 +4965,7 @@ const EditShiftModal: React.FC<{
               { key: 'details' as const, label: 'Details & Roles' },
               { key: 'workers' as const, label: `Workers (${totalA})` },
               { key: 'equipment' as const, label: 'Equipment & Materials' },
+              ...(!isNewShiftDraft ? [{ key: 'woNotes' as const, label: 'WO Notes' }] : []),
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -4969,6 +4982,10 @@ const EditShiftModal: React.FC<{
         <div
           className={`flex-1 overflow-y-auto ${activeTab === 'overview' ? '' : 'p-5'}`}
         >
+          {activeTab === 'woNotes' && (
+            <WorkOrderNotes workOrderId={woId} shiftId={shift.id}
+              locked={Boolean(shift.pmApprovedAt || effectiveStatus === 'pm_approved')} />
+          )}
           {activeTab === 'overview' && (
             <div>
               <div className="grid gap-4 px-5 pt-5 sm:grid-cols-[minmax(0,1fr)_11rem]">

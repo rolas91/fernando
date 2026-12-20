@@ -9,10 +9,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
+import { applicationId } from 'expo-application';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, Text } from 'react-native';
 import 'react-native-reanimated';
 import '../global.css';
 
@@ -131,11 +132,34 @@ function PushNotificationQuerySync() {
 }
 
 export default function RootLayout() {
+  // Internal builds must never send testers to the production stores.
+  const isDevApp = applicationId === 'com.drtrafficcontrol.mobile.dev';
   return (
     <AppearanceProvider>
-      <RequiredUpdateGate>
-        <RootNavigator />
-      </RequiredUpdateGate>
+      {isDevApp ? (
+        <>
+          <RootNavigator />
+          <Text
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: '30%',
+              backgroundColor: '#ff7900',
+              color: '#111',
+              fontWeight: 'bold',
+              fontSize: 10,
+              padding: 2,
+            }}
+          >
+            DEV
+          </Text>
+        </>
+      ) : (
+        <RequiredUpdateGate>
+          <RootNavigator />
+        </RequiredUpdateGate>
+      )}
     </AppearanceProvider>
   );
 }

@@ -28,6 +28,16 @@ let selected, page;
 const props = { page: 2, pageSize: 25, total: 86, onPage: value => page = value, onPageSize: value => selected = value };
 const tree = Pager(props);
 const select = nodes(tree, 'select')[0]; assert.deepEqual(nodes(select, 'option').map(node => node.props.value), [10, 25, 50, 100, 200]);
+const calendarSizes = [10, 25, 50, 75, 100, 125, 150, 175, 200];
+const allRows = Pager({ ...props, choices: calendarSizes, showAll: true, total: 321, pageSize: 321, page: 1 });
+const calendarSelect = nodes(allRows, 'select')[0];
+assert.deepEqual(nodes(calendarSelect, 'option').map(n => n.props.value), [...calendarSizes, 0]);
+assert.equal(calendarSelect.props.value, 0);
+assert.equal(nodes(allRows, 'button').find(n => n.props['aria-label'] === 'Next').props.disabled, true);
+const calendar = paginationHarness();
+let position = calendar('calendar', 321, 25, calendarSizes);
+position.setPageSize(125);
+assert.equal(calendar('calendar', 321, 25, calendarSizes).pageSize, 125);
 select.props.onChange({ target: { value: '50' } }); assert.equal(selected, 50);
 nodes(tree, 'button').find(node => node.props['aria-label'] === 'Next').props.onClick(); assert.equal(page, 3);
 for (const [total, current, size, expected] of [[0, 1, 25, '0–0 of 0'], [86, 4, 25, '76–86 of 86'], [86, 2, 50, '51–86 of 86']]) {
@@ -54,6 +64,18 @@ global.localStorage = { getItem: () => 'test-token' };
   const full = await db.fetchCompleteAssignmentRecords(ids, signal);
   assert.deepEqual(calls.map(call => call.ids.length), [32, 18]); assert(calls.every(call => call.signal === signal));
   assert.deepEqual(full.map(row => row.id), ids); assert(full.every(row => row.shifts[1].pmApprovedAt));
+  const allIds = Array.from({ length: 321 }, (_, i) => 'wo' + i);
+  const originalFetch = global.fetch;
+  let active = 0, peak = 0;
+  global.fetch = async (...args) => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    try { return await originalFetch(...args); } finally { active--; }
+  };
+  const allAssignments = await db.fetchCompleteAssignmentRecords(allIds, signal);
+  assert.deepEqual(allAssignments.map(row => row.id), allIds);
+  assert.equal(peak, 3);
+  assert(calls.every(call => call.ids.length <= 32));
   global.fetch = async () => { throw new Error('network failed'); };
   const previousError = console.error; console.error = () => {};
   try { await assert.rejects(db.fetchCompleteAssignmentRecords(ids, signal)); } finally { console.error = previousError; }

@@ -45,3 +45,15 @@ Crea el Environment mobile-release en GitHub y configura EXPO_TOKEN como Secret.
 Para Android, el archivo google-services.json indicado en app.json debe estar disponible para el build. Si lo administras como variable de archivo de EAS, utiliza GOOGLE_SERVICES_JSON en el entorno correspondiente; app.config.js acepta esa ruta y conserva la original cuando la variable no está definida. Los perfiles existentes de eas.json se mantienen. No subas tokens ni claves de firma a Git.
 
 Un teléfono físico necesita una API accesible desde su red: localhost dentro del teléfono es el propio teléfono. Para desarrollo configura EXPO_PUBLIC_API_URL con la IP LAN del equipo, y para producción usa la URL HTTPS de tu API. Expo/EAS se gestiona separado del despliegue web/API con Docker Compose.
+
+## WorkOps DEV y producción en EAS
+
+Ejecuta los comandos desde mobile con la cuenta EAS del proyecto. El perfil preview fija https://dev.drworkops.com/api y usa com.drtrafficcontrol.mobile.dev en ambas plataformas. No establezcas APP_VARIANT globalmente. El desarrollo local conserva su .env.
+
+- npm run build:android:dev genera un APK instalable. Si EAS pide una llave, crea una para el identificador DEV y consérvala para las siguientes pruebas. El archivo google-services.json del repositorio contiene ambos clientes. Comprueba las credenciales FCM v1 para DEV en EAS.
+- npm run build:ios:dev genera un archivo para TestFlight. Registra el identificador DEV en Apple Developer con Push Notifications, su perfil y su propia ficha de App Store Connect. Sube ese build a la ficha DEV. No uses submit:ios con --latest para elegir entre variantes.
+- npm run build:android:prod y npm run build:ios:prod usan los perfiles originales. Descarga el AAB para subirlo manualmente a Google Play. EAS mantiene la numeración remota y el incremento automático. La indicación anterior sobre versionCode local solo aplica al proceso local. No reemplaces las credenciales de producción.
+- npm run update:dev -- "Descripción del cambio" publica manualmente para Android e iOS en el canal dev. Requiere una primera compilación DEV instalada de cada plataforma. Comprueba en EAS que el canal dev apunta a la rama de pruebas. Reinicia la app con conexión para descargar la actualización y vuelve a abrirla para aplicarla. Producción tiene OTA desactivado.
+- Antes de cambiar dependencias nativas, permisos o plugins, incrementa runtimeVersion de dev-1 a dev-2 y así sucesivamente en app.config.js. Genera nuevos builds DEV antes de publicar para ese runtime. No cambies la versión de producción para este fin.
+
+Antes de distribuir, instala ambas apps juntas y comprueba login, notificaciones, enlaces y adjuntos con datos de prueba. La API y los sockets de DEV deben aceptar la autenticación móvil sin pedir Basic Auth. El APK y TestFlight DEV omiten la comprobación de actualizaciones de las tiendas de producción.

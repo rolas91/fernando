@@ -5,6 +5,7 @@ export function usePaginationState(
   scope: string,
   total?: number,
   initialSize = DEFAULT_PAGE_SIZE,
+  sizes: readonly number[] = PAGE_SIZE_OPTIONS,
 ) {
   const [pageSize, updateSize] = useState(initialSize);
   const key = JSON.stringify([scope, pageSize]);
@@ -19,14 +20,14 @@ export function usePaginationState(
   const setPageSize = useCallback(
     (next: number) => {
       if (
-        !PAGE_SIZE_OPTIONS.some((size) => size === next) &&
+        !sizes.some((size) => size === next) &&
         next !== initialSize
       )
         return;
       updateSize(next);
       setPosition({ key: JSON.stringify([scope, next]), page: 1 });
     },
-    [scope, initialSize],
+    [scope, initialSize, sizes],
   );
   useEffect(() => {
     if (position.key !== key) setPosition({ key, page: 1 });

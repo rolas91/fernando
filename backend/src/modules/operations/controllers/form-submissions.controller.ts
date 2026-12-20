@@ -43,6 +43,15 @@ export class FormSubmissionsController {
     return res.send(pdf);
   }
 
+  @Patch(':id/worker-notes')
+  saveWorkerNotes(
+    @Param('id') id: string,
+    @Body() body: { changes: { field: string; previous: string; value: string }[] },
+    @Req() req: ReqWithOpsUser,
+  ) {
+    return this.service.saveWorkerNotes(id, body?.changes, req.user);
+  }
+
   @Patch(':id/office-notes')
   saveOfficeNotes(
     @Param('id') id: string,

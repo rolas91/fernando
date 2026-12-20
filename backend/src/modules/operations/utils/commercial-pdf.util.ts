@@ -174,6 +174,12 @@ function decodePngForPdf(path: string, name: string): EmbeddedPdfImage | null {
   };
 }
 
+export function loadWorkOrderLogo() {
+  const file = 'drtraffic-logo-horizontal.png';
+  return decodePngForPdf(join(__dirname, '../../../assets', file), 'Logo')
+    ?? loadCommercialPdfLogoImage('Logo', file);
+}
+
 export function loadCommercialPdfLogoImage(
   name = 'Logo',
   fileName = 'drtraffic-logo-horizontal.png',

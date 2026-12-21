@@ -1857,6 +1857,9 @@ export function buildWorkOrderPdf(
 
   let top = 614.2;
   const topWidths = [width * 0.354, width * 0.312, width * 0.334];
+  const dateWidth = 64;
+  const jobNumberWidth = 96;
+  const jobNameWidth = width - jobNumberWidth - dateWidth;
   const drawTopCell = (
     label: string,
     value: unknown,
@@ -1876,25 +1879,25 @@ export function buildWorkOrderPdf(
     jobNumber,
     left,
     top,
-    topWidths[0],
+    jobNumberWidth,
     15.75,
     34,
   );
   drawTopCell(
     pdfBuilderLabel(builderConfig, 'jobName', 'JOB NAME:'),
     jobName,
-    left + topWidths[0],
+    left + jobNumberWidth,
     top,
-    topWidths[1],
+    jobNameWidth,
     15.75,
     31,
   );
   drawTopCell(
     pdfBuilderLabel(builderConfig, 'workDate', 'DATE:'),
     dateValue,
-    left + topWidths[0] + topWidths[1],
+    left + width - dateWidth,
     top,
-    topWidths[2],
+    dateWidth,
     15.75,
     24,
   );

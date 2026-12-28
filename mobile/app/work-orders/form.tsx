@@ -3342,10 +3342,12 @@ export default function WorkOrderFormScreen() {
         const refreshed = queryClient.getQueryData<FormSubmission[]>([
           'mobile-form-submissions', token, resolvedWorkOrderId, resolvedShiftId, timesheetScope,
         ]);
-        const changed = refreshed?.find(row => row.shiftId === resolvedShiftId &&
-          row.pdfUrl && row.pdfDirtyToken &&
-          row.pdfDirtyToken !== current.find(old => old.id === row.id)?.pdfDirtyToken);
-        const pending = saved.pdfDirtyToken ? saved : changed;
+        const pending = [saved, ...(refreshed ?? [])].find(row => {
+          if (row.workOrderId !== resolvedWorkOrderId || row.shiftId !== resolvedShiftId ||
+              !row.pdfUrl || !row.pdfDirtyToken) return false;
+          const before = current.find(old => old.id === row.id);
+          return before && before.pdfDirtyToken !== row.pdfDirtyToken;
+        });
         if (pending) {
           setDirty(false);
           setPendingPdf(pending);
@@ -3503,7 +3505,7 @@ export default function WorkOrderFormScreen() {
     >
       <StatusBar style="light" backgroundColor="#1c2e4a" translucent={false} />
       {pendingPdf && token && (
-        <WorkOrderPdfWarning submission={pendingPdf} token={token}
+        <WorkOrderPdfWarning afterSave submission={pendingPdf} token={token}
           allowed={hasPermission('mobile.work-orders.submit') || hasPermission('form-submissions.write') ||
             Boolean(previewQuery.data?.canManageWorkOrder)}
           onClose={() => { setPendingPdf(null); router.back(); }} />

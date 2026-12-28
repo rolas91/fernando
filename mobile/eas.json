@@ -28,7 +28,17 @@
     }  
   },
   "submit": {
+    "preview": {
+      "ios": {
+        "bundleIdentifier": "com.drtrafficcontrol.mobile.dev",
+        "appName": "DR WorkOps DEV"
+      }
+    },
     "production": {
+      "ios": {
+        "bundleIdentifier": "com.drtrafficcontrol.mobile",
+        "ascAppId": "6784807732"
+      },
       "android": {
         "track": "internal",
         "releaseStatus": "completed"

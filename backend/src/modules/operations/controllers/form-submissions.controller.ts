@@ -62,8 +62,9 @@ export class FormSubmissionsController {
   }
 
   @Post(':id/regenerate-pdf')
-  regeneratePdf(@Param('id') id: string, @Req() req: ReqWithOpsUser) {
-    return this.service.regeneratePdf(id, req.user);
+  regeneratePdf(@Param('id') id: string, @Req() req: ReqWithOpsUser,
+    @Body() body?: { sendUpdatedCopyToCustomer?: boolean }) {
+    return this.service.regeneratePdf(id, req.user, body?.sendUpdatedCopyToCustomer === true);
   }
 
   @Post(':id/reopen')

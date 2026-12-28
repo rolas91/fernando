@@ -70,6 +70,25 @@ describe('Work Order PDF freshness', () => {
     ])).toEqual(['c', 'd']);
   });
 
+  it('ignores list order but detects reassignment and resource quantity changes', () => {
+    const shift = {
+      id: 's', roles: [{ roleName: 'Crew', assignedWorkers: ['a', 'b'] }],
+      plannedEquipment: [{ type: 'truck', estimatedQuantity: 1 }, { type: 'sign', estimatedQuantity: 2 }],
+      plannedMaterials: [{ type: 'cones', materialIds: ['1', '2'] }, { type: 'tape' }],
+    };
+    const reordered = {
+      ...shift, roles: [{ roleName: 'Crew', assignedWorkers: ['b', 'a'] }],
+      plannedEquipment: [...shift.plannedEquipment].reverse(),
+      plannedMaterials: [{ type: 'tape' }, { type: 'cones', materialIds: ['2', '1'] }],
+    };
+    expect(changedPdfShiftIds([shift], [reordered])).toEqual([]);
+    reordered.roles[0].assignedWorkers = ['b', 'c'];
+    expect(changedPdfShiftIds([shift], [reordered])).toEqual(['s']);
+    expect(changedPdfShiftIds([shift], [{ ...shift, plannedEquipment: [
+      { type: 'truck', estimatedQuantity: 2 }, shift.plannedEquipment[1],
+    ] }])).toEqual(['s']);
+  });
+
   it('keeps crew data and the previous PDF when office notes change', async () => {
     const { service, row } = setup();
     const actor = { permissions: ['form-submissions.write'] };
@@ -103,6 +122,29 @@ describe('Work Order PDF freshness', () => {
     expect(service.deleteGeneratedPdf).not.toHaveBeenCalled();
     expect(row.pdfUrl).toBe('old.pdf');
     expect(row.pdfDirtyToken).toBe('first');
+  });
+
+  it('emails the updated PDF only on explicit request, independently of the original preference', async () => {
+    const { service, row } = setup();
+    row.data.sendCopyToClient = false;
+    const send = jest.spyOn(service, 'sendClientWorkOrderCopy').mockResolvedValue(undefined);
+    await service.regeneratePdf('sub', undefined, true);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ pdfUrl: 'new.pdf', pdfDirtyToken: null }), true);
+  });
+
+  it('rejects an explicit resend without a valid customer email before generating', async () => {
+    const { service, row } = setup();
+    row.data.clientEmail = '';
+    await expect(service.regeneratePdf('sub', undefined, true)).rejects.toThrow('valid customer email');
+    expect(service.generatePdf).not.toHaveBeenCalled();
+  });
+
+  it('reports email failure while preserving the regenerated PDF', async () => {
+    const { service, row } = setup();
+    jest.spyOn(service, 'sendClientWorkOrderCopy').mockRejectedValue(new Error('Email failed'));
+    await expect(service.regeneratePdf('sub', undefined, true)).rejects.toThrow('Email failed');
+    expect(row.pdfUrl).toBe('new.pdf');
+    expect(row.pdfDirtyToken).toBeNull();
   });
 
   it('rejects a concurrent edit and removes only the superseded render', async () => {

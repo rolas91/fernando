@@ -30,7 +30,9 @@
     "test:ci": "node --test --test-concurrency=1 scripts/*.test.cjs",
     "build:web": "expo export --platform web",
     "build:ios": "npx eas-cli@27.5.0 build --platform ios --profile production",
-    "submit:ios": "npx eas-cli@latest submit --platform ios --profile production --latest"
+    "submit:ios": "npm run submit:ios:prod",
+    "submit:ios:dev": "node scripts/submit-ios.cjs preview",
+    "submit:ios:prod": "node scripts/submit-ios.cjs production"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

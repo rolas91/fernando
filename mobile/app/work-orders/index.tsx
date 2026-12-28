@@ -472,7 +472,7 @@ export default function AssignmentDetailScreen() {
   const pendingPdf = formSubmissions.find(row => row.shiftId === selectedShift?.id &&
     row.workOrderId === assignment?.id && row.pdfUrl && row.pdfDirtyToken);
   useEffect(() => {
-    setShowPdfWarning(Boolean(pendingPdf?.pdfDirtyToken));
+    setShowPdfWarning(false);
   }, [pendingPdf?.pdfDirtyToken]);
   const canUpdatePdf = (canSubmitWorkOrders || canSubmitOtherForms) && !selectedShift?.pmApproved;
   const canOpenCategory = useCallback(
@@ -1143,7 +1143,7 @@ export default function AssignmentDetailScreen() {
                     <Text className="text-amber-900">The Work Order has changed. Email is disabled until the PDF is updated.</Text>
                     {canUpdatePdf ? (
                       <Pressable accessibilityRole="button" className="rounded-lg bg-red-700 p-3" onPress={() => setShowPdfWarning(true)}>
-                        <Text className="text-center font-bold text-white">Regenerate PDF</Text>
+                        <Text className="text-center font-bold text-white">Review PDF update</Text>
                       </Pressable>
                     ) : <Text className="font-bold text-amber-900">Ask an authorized supervisor to update the PDF.</Text>}
                     {showPdfWarning && <WorkOrderPdfWarning submission={pendingPdf} token={token}

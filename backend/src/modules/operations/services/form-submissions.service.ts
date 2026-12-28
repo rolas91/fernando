@@ -3395,7 +3395,7 @@ export class FormSubmissionsService {
     return this.findOne(id);
   }
 
-  async regeneratePdf(id: string, actor?: UserAccessContext) {
+  async regeneratePdf(id: string, actor?: UserAccessContext, sendUpdatedCopyToCustomer = false) {
     const submission = await this.findOne(id);
     await this.shiftsWrite.assertShiftNotPmApproved(
       submission.workOrderId,
@@ -3417,6 +3417,13 @@ export class FormSubmissionsService {
       submission.shiftId,
     );
     const previousPdfUrl = submission.pdfUrl;
+    if (sendUpdatedCopyToCustomer) {
+      const email = submission.data?.clientEmail ?? submission.data?.client_email;
+      if (submission.status !== 'submitted' || typeof email !== 'string' ||
+          !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email.trim())) {
+        throw new BadRequestException('A submitted Work Order with a valid customer email is required.');
+      }
+    }
     const nextPdfUrl = await this.generatePdf(submission, template);
     // Never publish a PDF rendered against an earlier timesheet revision.
     const result = await this.repo.update(
@@ -3432,6 +3439,7 @@ export class FormSubmissionsService {
       await this.deleteGeneratedPdf(previousPdfUrl);
     }
     this.realtime.emitTableUpdated('form_submissions');
+    if (sendUpdatedCopyToCustomer) await this.sendClientWorkOrderCopy(saved, true);
     return saved;
   }
 
@@ -4281,11 +4289,11 @@ export class FormSubmissionsService {
     return new Uint8Array(await response.arrayBuffer());
   }
 
-  private async sendClientWorkOrderCopy(submission: FormSubmission) {
+  private async sendClientWorkOrderCopy(submission: FormSubmission, explicitlyRequested = false) {
     if (submission.status !== 'submitted' || submission.pdfDirtyToken) return;
     const data = submission.data || {};
     const sendCopy = data.sendCopyToClient ?? data.send_copy_to_client;
-    if (sendCopy !== true && sendCopy !== 'true') return;
+    if (!explicitlyRequested && sendCopy !== true && sendCopy !== 'true') return;
 
     const clientEmailValue = data.clientEmail ?? data.client_email;
     const rawEmail =
@@ -4323,6 +4331,7 @@ export class FormSubmissionsService {
     try {
       const pdf = Buffer.from(await this.readGeneratedPdf(submission.pdfUrl));
       if (pdf.length > 20 * 1024 * 1024) {
+        if (explicitlyRequested) throw new Error('The PDF exceeds the 20 MB email limit.');
         this.logger.warn(
           `Generated PDF exceeds 20 MB email limit for submission ${submission.id}`,
         );
@@ -4353,6 +4362,9 @@ export class FormSubmissionsService {
         `Work Order copy sent to ${rawEmail} for submission ${submission.id}`,
       );
     } catch (error) {
+      if (explicitlyRequested) {
+        throw new BadRequestException('The PDF was updated, but the customer email could not be sent. Please retry.');
+      }
       this.logger.error(
         `Failed to email Work Order copy for submission ${submission.id}: ${
           error instanceof Error ? error.message : String(error)

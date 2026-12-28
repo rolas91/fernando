@@ -229,11 +229,11 @@ export async function fetchFormSubmissions(params: {
   );
 }
 
-export function regenerateWorkOrderPdf(token: string, submission: FormSubmission) {
+export function regenerateWorkOrderPdf(token: string, submission: FormSubmission, sendUpdatedCopyToCustomer = false) {
   const { id, templateId, workOrderId, shiftId } = submission;
   return request<FormSubmission>(
     `/form-submissions/${encodeURIComponent(id)}/regenerate-pdf`, token,
-    { method: 'POST', body: JSON.stringify({ templateId, workOrderId, shiftId }) },
+    { method: 'POST', body: JSON.stringify({ templateId, workOrderId, shiftId, sendUpdatedCopyToCustomer }) },
   );
 }
 

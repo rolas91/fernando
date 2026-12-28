@@ -65,3 +65,39 @@ test('rejects mismatched build profiles and API addresses', () => {
     );
   }
 });
+
+const submitIos = require('./submit-ios.cjs');
+for (const profile of ['preview', 'production']) {
+  test(`iOS submission targets only ${profile}`, () => {
+    const bundle = resolve(profile).ios.bundleIdentifier;
+    const calls = [];
+    submitIos(profile, (args, env) => {
+      calls.push(args);
+      assert.equal(env.APP_VARIANT, build[profile].env.APP_VARIANT);
+      return JSON.stringify([
+        { id: 'selected', buildProfile: profile, appIdentifier: bundle },
+      ]);
+    });
+    assert.equal(calls[0][calls[0].indexOf('--app-identifier') + 1], bundle);
+    assert.equal(calls[0][calls[0].indexOf('--build-profile') + 1], profile);
+    assert.deepEqual(calls[1], [
+      'submit',
+      '--platform',
+      'ios',
+      '--profile',
+      profile,
+      '--id',
+      'selected',
+    ]);
+    for (const results of [
+      [],
+      [{ id: 'wrong', buildProfile: profile, appIdentifier: 'other' }],
+      [{ id: 'wrong', buildProfile: 'other', appIdentifier: bundle }],
+    ]) {
+      assert.throws(
+        () => submitIos(profile, () => JSON.stringify(results)),
+        /No matching/,
+      );
+    }
+  });
+}
